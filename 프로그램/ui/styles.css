@@ -2004,21 +2004,30 @@ body.space-grabbing, body.space-grabbing * { cursor: grabbing !important; }
 .nai-ref-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
 }
+/* 좁은 패널(한장 편집)에서는 한 줄에 하나, 넓은 곳(출력 탭)에서는 여러 칸으로 */
 .nai-ref-list {
-  display: flex; flex-direction: column; gap: 6px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 6px;
 }
+.nai-ref-all, .nai-ref-empty { grid-column: 1 / -1; }
 .nai-ref-empty {
   font-size: 11px; color: var(--text3); line-height: 1.45;
   padding: 6px 2px;
 }
+.nai-ref-all {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 1px 2px 2px;
+}
 .nai-ref-card {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 8px; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px 8px 6px; border-radius: 8px;
   background: var(--panel); border: 0.5px solid var(--line);
   transition: opacity 0.12s, border-color 0.12s;
 }
 .nai-ref-card:hover { border-color: var(--ctl-border); }
 .nai-ref-card.is-off { opacity: 0.5; }
+.nai-ref-head {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
 .nai-ref-thumb {
   width: 44px; height: 44px; border-radius: 6px; flex: 0 0 44px;
   background: var(--canvas-dark); border: 0.5px solid var(--line);
@@ -2039,9 +2048,8 @@ body.space-grabbing, body.space-grabbing * { cursor: grabbing !important; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .nai-ref-mode {
-  width: auto !important; min-width: 96px; max-width: 124px;
+  width: 100% !important; max-width: 220px;
   height: 22px !important; padding: 0 18px 0 6px !important; font-size: 11px !important;
-  flex-shrink: 0;
 }
 .nai-ref-del {
   width: 20px; height: 20px; border-radius: 5px; border: 0; padding: 0;
@@ -2049,22 +2057,12 @@ body.space-grabbing, body.space-grabbing * { cursor: grabbing !important; }
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .nai-ref-del:hover { background: var(--bad-bg); color: var(--bad); }
-.nai-ref-sliders {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center;
-}
-.nai-ref-sl {
-  display: flex; align-items: center; gap: 5px; min-width: 0;
-}
-.nai-ref-sl > span:first-child {
-  font-size: 10.5px; color: var(--text2); flex-shrink: 0;
-}
-.nai-ref-sl > input[type="range"] {
-  flex: 1; min-width: 36px; margin: 0;
-}
-.nai-ref-sl > .nai-ref-val {
-  font-size: 10.5px; font-weight: 600; color: var(--text2);
-  font-variant-numeric: tabular-nums; width: 26px; text-align: right; flex-shrink: 0;
-}
+/* 강도 한 줄 · 충실도 한 줄 (2.7.10: 예전엔 둘이 한 줄을 반씩 나눠 써서 막대가 30px쯤밖에 안 됐음) */
+.nai-ref-sl { gap: 8px; min-width: 0; min-height: 20px; }
+.nai-ref-lbl { font-size: 11.5px; color: var(--text2); flex: 0 0 36px; }
+.nai-ref-sl > input[type="range"] { flex: 1; min-width: 60px; margin: 0; }
+.nai-ref-sl > .nai-ref-val { flex: 0 0 38px; text-align: right; padding: 1px 3px; }
+.nai-ref-sl > .nai-ref-val .sl-val-edit { width: 38px !important; padding: 1px 3px !important; }
 
 /* v2.7.2 — 확대·축소 범위를 넓히고(맞춤의 10%~3200%), 그림 둘레 회색 여백에서도 붓을 쓸 수 있게 */
 #liqCanvasBox.ring-on, #brushCanvasBox.ring-on { cursor: none; }

@@ -56,6 +56,7 @@ window.NAI_REFS = (() => {
     if (dataUrl) out.dataUrl = dataUrl;
     if (b64) out.b64 = b64;
     if (!path && r.thumb) out.thumb = String(r.thumb);
+    if (r.parked && !out.enabled) out.parked = true;   // [전체] 스위치로 잠시 꺼 둔 것 (다시 켤 때 이것만 켬)
     return out;
   }
 
@@ -86,6 +87,20 @@ window.NAI_REFS = (() => {
     return n;
   }
 
+  /* 전체 켜기/끄기. 끌 때는 켜져 있던 것에 표시(parked)를 남겨서, 다시 켤 때 원래 켜져 있던 것만 켜요.
+   * 하나하나 직접 꺼 둔 것은 그대로 꺼진 채로 남아요. 표시가 하나도 없으면(전부 직접 끈 경우) 전부 켜요. */
+  function setAllEnabled(arr, on) {
+    if (!Array.isArray(arr)) return;
+    const items = arr.filter(r => r && typeof r === 'object');
+    if (on) {
+      const parked = items.filter(r => r.parked);
+      (parked.length ? parked : items).forEach(r => { r.enabled = true; });
+      items.forEach(r => { delete r.parked; });
+    } else {
+      items.forEach(r => { if (r.enabled !== false) { r.enabled = false; r.parked = true; } });
+    }
+  }
+
   function addPathsTo(targetArr, items, maxCount = 8) {
     if (!Array.isArray(targetArr) || !Array.isArray(items)) return 0;
     let added = 0;
@@ -99,6 +114,7 @@ window.NAI_REFS = (() => {
       const exist = targetArr.find(x => (x.path || x.dataUrl || x.b64) === key);
       if (exist) {
         exist.enabled = true;
+        delete exist.parked;
         continue;
       }
       if (targetArr.length >= maxCount) break;
@@ -229,7 +245,14 @@ window.NAI_REFS = (() => {
       return;
     }
 
-    container.innerHTML = list.map((r, idx) => {
+    const nOn = activeCount(list);
+    const head = `
+      <div class="nai-ref-all">
+        <label class="sw" data-tip="레퍼런스 이미지를 한 번에 켜고 꺼요. 껐다가 다시 켜면 원래 켜져 있던 것만 켜져요"><input type="checkbox" class="sw-inp ref-all" ${nOn > 0 ? 'checked' : ''}><span>레퍼런스 사용</span></label>
+        <span class="tiny">${nOn > 0 ? `${list.length}장 중 ${nOn}장 사용` : `${list.length}장 모두 꺼짐`}</span>
+      </div>`;
+
+    container.innerHTML = head + list.map((r, idx) => {
       const th = resolveImmediateThumb(r);
       let thumbInner = '<span>…</span>';
       if (th === '__missing__') thumbInner = '<span title="원본 파일을 찾을 수 없음">없음</span>';
@@ -243,31 +266,39 @@ window.NAI_REFS = (() => {
       const fdVal = clampNum(r.fidelity, 0.0, 1.0, 1.0);
       const on = r.enabled !== false;
 
+      // 강도 한 줄 · 충실도 한 줄. 숫자를 누르면 직접 입력(다른 막대와 같은 방식: .sl-val)
       return `
         <div class="nai-ref-card ${on ? '' : 'is-off'}" data-ridx="${idx}">
-          <div class="nai-ref-thumb" ${r.path ? `data-rpath="${escAt(r.path)}"` : ''}>${thumbInner}</div>
-          <div class="nai-ref-body">
-            <div class="nai-ref-top">
-              <input type="checkbox" class="out-q-chk ref-en" ${on ? 'checked' : ''} title="이 레퍼런스 이미지 켜기/끄기">
-              <span class="nai-ref-name" title="${escAt(r.path || r.name)}">${escHtml(r.name || `레퍼런스 ${idx + 1}`)}</span>
+          <div class="nai-ref-head">
+            <div class="nai-ref-thumb" ${r.path ? `data-rpath="${escAt(r.path)}"` : ''}>${thumbInner}</div>
+            <div class="nai-ref-body">
+              <div class="nai-ref-top">
+                <input type="checkbox" class="out-q-chk ref-en" ${on ? 'checked' : ''} title="이 레퍼런스 이미지 켜기/끄기">
+                <span class="nai-ref-name" title="${escAt(r.path || r.name)}">${escHtml(r.name || `레퍼런스 ${idx + 1}`)}</span>
+                <button type="button" class="nai-ref-del" title="레퍼런스 제거">×</button>
+              </div>
               <select class="nai-ref-mode">${modeOpts}</select>
-              <button type="button" class="nai-ref-del" title="레퍼런스 제거">×</button>
             </div>
-            <div class="nai-ref-sliders">
-              <div class="nai-ref-sl" title="레퍼런스 반영 강도 (더블클릭: 1.00)">
-                <span>강도</span>
-                <input type="range" class="compact ref-str" min="0.05" max="1" step="0.05" value="${stVal}">
-                <span class="nai-ref-val v-str">${stVal.toFixed(2)}</span>
-              </div>
-              <div class="nai-ref-sl" title="원본 디테일·의상 충실도 (더블클릭: 1.00)">
-                <span>충실도</span>
-                <input type="range" class="compact ref-fid" min="0" max="1" step="0.05" value="${fdVal}">
-                <span class="nai-ref-val v-fid">${fdVal.toFixed(2)}</span>
-              </div>
-            </div>
+          </div>
+          <div class="row nai-ref-sl">
+            <span class="nai-ref-lbl" title="레퍼런스 반영 강도 (막대 더블클릭: 1.00)">강도</span>
+            <input type="range" class="ref-str" min="0.05" max="1" step="0.05" value="${stVal}">
+            <span class="sl-val nai-ref-val v-str" title="눌러서 숫자 입력">${stVal.toFixed(2)}</span>
+          </div>
+          <div class="row nai-ref-sl">
+            <span class="nai-ref-lbl" title="원본 디테일·의상 충실도 (막대 더블클릭: 1.00)">충실도</span>
+            <input type="range" class="ref-fid" min="0" max="1" step="0.05" value="${fdVal}">
+            <span class="sl-val nai-ref-val v-fid" title="눌러서 숫자 입력">${fdVal.toFixed(2)}</span>
           </div>
         </div>`;
     }).join('');
+
+    const rerender = () => {
+      renderList(container, list, onChange, opts);
+      if (onChange) onChange();
+    };
+    const swAll = container.querySelector('.ref-all');
+    if (swAll) swAll.onchange = () => { setAllEnabled(list, swAll.checked); rerender(); };
 
     container.querySelectorAll('.nai-ref-card').forEach(card => {
       const idx = parseInt(card.dataset.ridx, 10);
@@ -284,8 +315,8 @@ window.NAI_REFS = (() => {
 
       chk.onchange = () => {
         item.enabled = chk.checked;
-        card.classList.toggle('is-off', !item.enabled);
-        if (onChange) onChange();
+        delete item.parked;          // 직접 켜거나 끈 것은 [전체] 스위치가 기억해 둔 상태에서 뺌
+        rerender();
       };
       sel.onchange = () => {
         item.mode = sel.value;
@@ -313,8 +344,7 @@ window.NAI_REFS = (() => {
       };
       btnDel.onclick = () => {
         list.splice(idx, 1);
-        renderList(container, list, onChange, opts);
-        if (onChange) onChange();
+        rerender();
       };
     });
 
@@ -322,7 +352,7 @@ window.NAI_REFS = (() => {
     hydrateThumbsInContainer(container, list);
   }
 
-  return { MODES, normalizeEntry, normalizeList, normalizeInPlace, activeCount, addPathsTo, ingestBlobFilesTo, pickInto, renderList };
+  return { MODES, normalizeEntry, normalizeList, normalizeInPlace, activeCount, setAllEnabled, addPathsTo, ingestBlobFilesTo, pickInto, renderList };
 })();
 
 window.OUTPUT = (() => {
