@@ -757,12 +757,16 @@ def widen(rgb, L, amount, alpha=None, sh_fix=None, amount_l=None, amount_r=None,
     wm = wm * np.clip(cv2.dilate(mine, np.ones((9, 9), np.uint8)) * 1.5, 0, 1)
     wm = cv2.GaussianBlur(wm.astype(np.float32), (0, 0), max(2.0, fh * 0.02))
     if sh is not None:
-        # 어깨를 '부풀리는' 게 아니라 어깨 끝부터 바깥을 통째로 옆으로 옮겨요(팔·옆구리는 모양 그대로 평행 이동).
-        # 목 옆~어깨 끝 사이(승모근 선)만 가로로 늘어나서 어깨선이 길어지고, 팔 위쪽이 불룩해지지 않아요.
+        # (2.7.8) 어깨선을 '가로로만' 늘려요. 예전에는 어깨 끝에 부풀리기 붓을 대서(사방으로 커짐) 어깨가 굵어지고
+        # 확대한 것처럼 보였고, 붓이 닿는 어깨 끝만 움직였어요.
+        #  - 움직이는 방향은 어깨선 방향 하나뿐(위아래 두께는 그대로)
+        #  - 목 옆에서 0, 어깨 끝에서 100%: 그 사이 어깨선 전체가 고르게 늘어남
+        #  - 어깨 끝 바깥(팔)은 모양 그대로 옆으로 평행 이동(팔이 굵어지지 않음)
+        #  - 아래로는 가슴~허리까지 서서히 줄어듦(역삼각형), 위로는 턱 높이 전에 0
         half = float(np.linalg.norm(pr - pl)) / 2
-        A = amt_max * half                                  # 양쪽 어깨 끝이 각각 바깥으로 움직이는 기준 거리
-        # 몸 띠: 두 어깨 점보다 조금 바깥까지(어깨선과 수직인 방향으로 위아래 끝까지). 이 밖의 문틀·벽·소품은 안 밀어요
-        outv = 0.38 * half
+        A = amt_max * half                                  # 어깨 끝이 바깥으로 움직이는 기준 거리
+        # 몸 띠: 어깨 끝 바깥으로 넉넉히(움직임이 0으로 줄어드는 곳까지). 이 밖의 문틀·벽·소품은 안 밀어요
+        outv = 1.6 * half
         pl_o, pr_o = pl - d * outv, pr + d * outv
         big = 4.0 * max(h, w)
         quad = np.array([pl_o + n * big, pr_o + n * big, pr_o - n * big, pl_o - n * big], np.float32)
@@ -774,17 +778,20 @@ def widen(rgb, L, amount, alpha=None, sh_fix=None, amount_l=None, amount_r=None,
         gate = _gate_from(alpha, kept, fh)                  # 문틀·막대처럼 사람 아닌 곳은 '안 움직이게'만
         alpha = kept * np.clip(band * 1.3, 0, 1)            # (어깨 윗선 찾기용)
         mine = mine * np.clip(band * 1.3, 0, 1)
-        body_w = cv2.GaussianBlur(np.clip(cv2.dilate(mine, np.ones((15, 15), np.uint8)), 0, 1).astype(np.float32), (0, 0), max(3.0, half * 0.08))
-        if gate is not None:
-            body_w = body_w * gate
-        if L is not None:
-            hold = hair_hold(rgb, alpha_full, L)
-            if hold is not None:
-                body_w = body_w * (1 - hold)      # 머리카락(땋은 머리 등)은 어깨 넓히기에서 안 움직여요
+        if _nofill():
+            # 메우지 않음: 배경째 같이 당기니 인물 모양으로 끊지 않아요 (끊으면 윤곽 바로 옆 배경이 짓눌림)
+            body_w = np.ones((h, w), np.float32)
+        else:
+            body_w = cv2.GaussianBlur(np.clip(cv2.dilate(mine, np.ones((15, 15), np.uint8)), 0, 1).astype(np.float32), (0, 0), max(3.0, half * 0.08))
+            if gate is not None:
+                body_w = body_w * gate
+            if L is not None:
+                hold = hair_hold(rgb, alpha_full, L)
+                if hold is not None:
+                    body_w = body_w * (1 - hold)      # 머리카락(땋은 머리 등)은 어깨 넓히기에서 안 움직여요
         hands = [np.array(q, np.float32) for q in (sh.get('hands') or [])]
 
-        # 부풀리기(포토샵 유동화 '부풀리기' 붓): 어깨 관절이 아니라 '보이는 어깨 둥근 부분' 위에 붓을 대요.
-        # 관절 점에서 머리 쪽으로 올라가 실루엣이 끝나는 곳(어깨 윗선)을 찾고, 그 사이 가운데쯤이 붓 중심.
+        # 보이는 어깨 둥근 부분(관절 점에서 머리 쪽으로 올라가 실루엣이 끝나는 곳까지의 가운데): 팔이 가리는지 볼 때 씀
         def cap_of(q):
             step = max(1.0, half / 200)
             t_ = 0.0
@@ -795,7 +802,7 @@ def widen(rgb, L, amount, alpha=None, sh_fix=None, amount_l=None, amount_r=None,
                 t_ += step
             return q + n * (t_ * 0.45), t_
         R = 0.6 * half
-        caps = []
+        sides = []
         skipped = []
         arms = [(np.array(e_, np.float32), np.array(w_, np.float32)) for e_, w_ in (sh.get('arms') or [])]
 
@@ -807,33 +814,41 @@ def widen(rgb, L, amount, alpha=None, sh_fix=None, amount_l=None, amount_r=None,
             if amt_s <= 0.001:
                 continue
             cq, top_d = (q, 0.0) if sh_fix else cap_of(q)
-            # 아래팔이 어깨 앞을 지나가면(팔을 들어 안경을 만지거나 문을 잡는 등) 그쪽은 부풀리지 않음 — 단 직접 핀을 지정했을 때는 적용
+            # 아래팔이 어깨 앞을 지나가면(팔을 들어 안경을 만지거나 문을 잡는 등) 그쪽은 넓히지 않음 — 단 직접 핀을 지정했을 때는 적용
             if (not sh_fix) and any(seg_dist(cq, e_, w_) < 0.8 * R for e_, w_ in arms):
                 skipped.append('왼쪽' if sgn < 0 else '오른쪽')
                 continue
-            s_b_i = float(min(1.1, amt_s * half / (0.286 * R) * 0.6))
-            a_out_i = amt_s * half * 0.45
-            caps.append((cq, sgn, s_b_i, a_out_i))
+            sides.append((sgn, amt_s * half))
         if skipped:
             warn = (warn + ' · ' if warn else '') + f"그림 {'·'.join(skipped)} 어깨는 팔이 가리고 있어서 안 넓힘"
-        if not caps:
+        if not sides:
             return rgb, dict(alpha=alpha, shoulders=sh, warn=warn)
+        # 목 자리(어깨선 위에서): 몸을 튼 그림은 목이 두 어깨 가운데가 아니라서 턱 아래 점을 기준으로
+        u_c = float(np.clip((nk - c) @ d, -0.35 * half, 0.35 * half))
+        u0 = 0.22 * half                                    # 목 반쪽 너비쯤: 여기까지는 안 움직임
+        # 옮기는 방향: 어깨선이 30° 안쪽으로만 기울었으면 화면 가로로 똑바로(몸 앞의 탁자·소품이 같이 잡혀도 기울지 않게),
+        # 몸이 많이 기운 그림만 어깨선 방향 그대로
+        dm = np.array([1.0 if d[0] >= 0 else -1.0, 0.0], np.float32) if abs(float(d[1])) < 0.5 else d
 
         def disp(X, Y):
-            Dx = np.zeros_like(X); Dy = np.zeros_like(Y)
-            for cq, sgn, s_b_i, a_out_i in caps:
-                ox, oy = X - cq[0], Y - cq[1]
-                r2 = (ox * ox + oy * oy) / (R * R)
-                k_ = np.clip(1 - r2, 0, 1) ** 2
-                Dx += s_b_i * ox * k_ + sgn * a_out_i * k_ * d[0]
-                Dy += s_b_i * oy * k_ + sgn * a_out_i * k_ * d[1]
+            U = (X - c[0]) * d[0] + (Y - c[1]) * d[1] - u_c
+            S = (X - c[0]) * n[0] + (Y - c[1]) * n[1]
+            # 위: 어깨선 조금 위까지 100%, 턱 높이 전에 0 / 아래: 어깨선 아래 0.35~1.6(어깨 반폭) 사이에서 서서히 0
+            V = _ss((0.7 * s_ch - S) / (0.55 * s_ch)) * (1 - _ss((-S - 0.35 * half) / (1.25 * half)))
+            Dd = np.zeros_like(X)
+            for sgn, a_s in sides:
+                span = max(half - sgn * u_c - u0, 0.35 * half)          # 목 옆 ~ 어깨 끝
+                o = sgn * U - u0                                         # 목 옆에서 바깥으로 잰 거리
+                g_ = _ss(o / span) * (1 - _ss((o - span - 0.45 * half) / (1.15 * half)))   # 끝 바깥은 평행 이동, 멀어지면 서서히 0
+                Dd += sgn * a_s * g_
             bw = cv2.remap(body_w, X.astype(np.float32), Y.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             for hq in hands:      # 어깨 근처에 손이 있으면(문틀을 잡은 손 등) 손은 그대로
                 rr_ = max(0.28 * half, hq[2] if len(hq) > 2 else 0)
                 d2 = (X - hq[0]) ** 2 + (Y - hq[1]) ** 2
                 g_ = np.clip(1 - _ss((np.sqrt(d2) - rr_) / (0.25 * half)), 0, 1)
                 bw = bw * (1 - g_)
-            return Dx * bw, Dy * bw
+            Dd = Dd * V * bw
+            return Dd * dm[0], Dd * dm[1]
         # 결과 위치 x 에 올 원래 위치 s 찾기: s + D(s) = x  (몇 번 되풀이하면 맞춰짐)
         sx_, sy_ = xx.copy(), yy.copy()
         for _ in range(6):

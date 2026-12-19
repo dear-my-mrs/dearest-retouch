@@ -15,6 +15,7 @@ PARTS = [
     ('eye_l', '눈', 'rigid', 'eye_r'), ('eye_r', '눈', 'rigid', 'eye_l'),
     ('brow_l', '눈썹', 'rigid', 'brow_r'), ('brow_r', '눈썹', 'rigid', 'brow_l'),
     ('nose', '코', 'rigid', None), ('mouth', '입', 'rigid', None),
+    ('forehead', '이마', 'soft', None),
     ('chin', '턱 끝', 'soft', None),
     ('jaw_l', '턱선', 'soft', 'jaw_r'), ('jaw_r', '턱선', 'soft', 'jaw_l'),
     ('cheek_l', '볼', 'soft', 'cheek_r'), ('cheek_r', '볼', 'soft', 'cheek_l'),
@@ -31,14 +32,18 @@ SUBS = {
     'lip_up': ('mouth', 0.0, -0.36, 0.38, None), 'lip_lo': ('mouth', 0.0, 0.4, 0.38, None),
 }
 # 눈꺼풀·입술 가운데 점은 가로로 넓게 퍼지게 (한 점만 볼록 튀어나오지 않고 선 전체가 활처럼 움직이도록)
-SUB_WIDE = {'eye_l_up': 2.0, 'eye_r_up': 2.0, 'eye_l_lo': 2.0, 'eye_r_lo': 2.0, 'lip_up': 1.9, 'lip_lo': 1.9}
+SUB_WIDE = {'eye_l_up': 2.0, 'eye_r_up': 2.0, 'eye_l_lo': 2.0, 'eye_r_lo': 2.0, 'lip_up': 1.9, 'lip_lo': 1.9,
+            'forehead': 1.9}     # 이마: 헤어라인 전체가 활처럼 움직이게
 PARTS += [(n, '세부', 'sub', v[4]) for n, v in SUBS.items()]
 # 눈동자(iris): 눈 안에서 눈동자만 따로 옮김(시선). 변형이 아니라 오려서 옮기는 방식이라 gaze.py 가 처리해요.
 PUPILS = {'pupil_l': 'eye_l', 'pupil_r': 'eye_r'}
 PARTS += [('pupil_l', '눈동자', 'iris', 'pupil_r'), ('pupil_r', '눈동자', 'iris', 'pupil_l')]
 IRIS_MOVE = 1.2                  # 눈동자 옮기기 한계 = 눈동자 반지름의 1.2배
 KIND = {p[0]: p[2] for p in PARTS}
-PINCH = {'chin'}                 # 가로로 좁히기·넓히기(w)를 쓰는 부드러운 부위
+PINCH = {'chin', 'forehead'}     # 가로로 좁히기·넓히기(w)를 쓰는 부드러운 부위
+# 좁히기·넓히기 붓: (중심을 세로로 옮기는 양, 가로 범위, 세로 범위) — 모두 영역 반지름 대비
+#   턱 끝: 중심을 턱 끝 쪽으로 조금 내리고 위로는 짧게(입이 덜 좁아지게) / 이마: 관자놀이까지 넓게, 눈썹 쪽으로는 짧게
+PINCH_SHAPE = {'chin': (0.3, 2.1, 1.25), 'forehead': (-0.25, 2.7, 1.15)}
 
 
 def sub_zone(name, parent):
@@ -65,6 +70,9 @@ _MOUTH = [61, 291, 0, 17, 13, 14, 37, 267, 84, 314]
 S_MIN, S_MAX = 0.6, 1.6          # 가로·세로 최종 배율 한계
 ROT_MAX = 25.0                   # 도
 MOVE_MAX = 1.0                   # 옮기기 한계 = 영역 큰 반지름만큼 (턱·볼은 0.7배)
+FOREHEAD_MOVE = 0.32             # 이마 옮기기 한계(반지름 대비). 눈썹 위에서 다 풀어야 해서 더 가면 이마가 접혀요
+# 이마는 눈썹 아래(눈썹·눈)가 같이 끌려가지 않게 막아요: 영역 가운데에서 아래로 (반지름의) 0.1배부터 줄어들어 0.85배에서 0
+GUARD = {'forehead': (0.1, 0.85)}
 
 
 def _ss(x):
@@ -113,6 +121,9 @@ def auto_zones(L, w):
     put('mouth', c, rx, ry)
     r = 0.17 * fh
     put('chin', chin + up * 0.05 * fh, r, r)
+    # 이마: 얼굴 맨 위 점(헤어라인 가운데쯤) 바로 아래. 눈썹이 같이 끌려가지 않게 위쪽에 둠
+    r = 0.2 * fh
+    put('forehead', top - up * 0.06 * fh, r, r)
     r = 0.2 * fh
     put('jaw_l', L[172], r, r); put('jaw_r', L[397], r, r)
     put('cheek_l', L[132], r, r); put('cheek_r', L[361], r, r)
@@ -140,6 +151,7 @@ def guess_zones(w, h):
     put('brow_l', -0.25, -0.22, 0.16, 0.05); put('brow_r', 0.25, -0.22, 0.16, 0.05)
     put('nose', 0.0, 0.14, 0.09, 0.08); put('mouth', 0.0, 0.3, 0.16, 0.075)
     put('chin', 0.0, 0.47, 0.17, 0.17)
+    put('forehead', 0.0, -0.44, 0.2, 0.2)
     put('jaw_l', -0.3, 0.33, 0.2, 0.2); put('jaw_r', 0.3, 0.33, 0.2, 0.2)
     put('cheek_l', -0.4, 0.12, 0.2, 0.2); put('cheek_r', 0.4, 0.12, 0.2, 0.2)
     return z
@@ -277,6 +289,9 @@ def apply(rgb, zones, usable, tmap):
         dx, dy = t['dx'] * w, t['dy'] * w
         dn = math.hypot(dx, dy)
         lim = (0.7 if kind in ('soft', 'sub') else MOVE_MAX) * rmax
+        if name == 'forehead':
+            lim = FOREHEAD_MOVE * rmax
+        guard = (c, e2, GUARD[name][0] * rmax, GUARD[name][1] * rmax) if name in GUARD else None
         if dn > lim:
             dx, dy = dx * lim / dn, dy * lim / dn
             dn = lim
@@ -284,15 +299,16 @@ def apply(rgb, zones, usable, tmap):
             if name in PINCH and abs(t['w']) > 1e-4:
                 # 가로로 좁히기·넓히기 (턱 끝 뾰족하게 / 넓게): 가운데 세로줄 쪽으로 모으거나 벌림.
                 # 입까지 좁아지지 않게 위쪽으로는 범위를 짧게, 중심은 턱 끝 쪽으로 조금 내려 잡음
-                pc = c + (0.3 * rmax) * e2
-                ops.append(dict(kind='pinch', ord=2, c=pc, e1=e1, e2=e2, Ru=2.1 * rmax, Rv=1.25 * rmax,
-                                w=float(np.clip(t['w'], -0.4, 0.6)), reach=2.1 * rmax))
+                off_v, ru, rv = PINCH_SHAPE.get(name, PINCH_SHAPE['chin'])
+                pc = c + (off_v * rmax) * e2
+                ops.append(dict(kind='pinch', ord=2, c=pc, e1=e1, e2=e2, Ru=ru * rmax, Rv=rv * rmax,
+                                w=float(np.clip(t['w'], -0.4, 0.6)), reach=ru * rmax, guard=guard))
             if dn > 1e-6:
                 # 붓으로 민 것처럼: 가운데가 가장 많이. 접히지 않게 붓 크기를 움직임에 맞춰 넓힘
                 R = max(rmax, 2.2 * dn)
                 ax = float(SUB_WIDE.get(name, 1.0))
                 ops.append(dict(kind='soft', ord=0 if kind == 'sub' else 2, c=c + dx * e1 + dy * e2, e1=e1, e2=e2,
-                                R=R, ax=ax, dx=dx, dy=dy, reach=R * ax))
+                                R=R, ax=ax, dx=dx, dy=dy, reach=R * ax, guard=guard))
             continue
         sx = float(np.clip((1 + t['s']) * (1 + t['w']), S_MIN, S_MAX))
         sy = float(np.clip((1 + t['s']) * (1 + t['h']), S_MIN, S_MAX))
@@ -320,11 +336,15 @@ def apply(rgb, zones, usable, tmap):
         ox, oy = X - o['c'][0], Y - o['c'][1]
         u = ox * o['e1'][0] + oy * o['e1'][1]
         v = ox * o['e2'][0] + oy * o['e2'][1]
+        gk = 1.0
+        if o.get('guard') is not None:
+            gc, ge, g0, g1 = o['guard']
+            gk = 1 - _ss(((X - gc[0]) * ge[0] + (Y - gc[1]) * ge[1] - g0) / max(g1 - g0, 1e-3))
         if o['kind'] == 'soft':
-            k = np.clip(1 - ((u / o['ax']) ** 2 + v * v) / (o['R'] * o['R']), 0, 1) ** 2
+            k = np.clip(1 - ((u / o['ax']) ** 2 + v * v) / (o['R'] * o['R']), 0, 1) ** 2 * gk
             du, dv = -o['dx'] * k, -o['dy'] * k
         elif o['kind'] == 'pinch':
-            k = np.clip(1 - (u / o['Ru']) ** 2 - (v / o['Rv']) ** 2, 0, 1) ** 2
+            k = np.clip(1 - (u / o['Ru']) ** 2 - (v / o['Rv']) ** 2, 0, 1) ** 2 * gk
             du, dv = u / (1 + o['w'] * k) - u, 0.0
         else:
             # 옮겨 간 영역 안에서의 좌표 → 돌린 것을 되돌리고 → 배율을 되돌리면 원래 영역 안 좌표

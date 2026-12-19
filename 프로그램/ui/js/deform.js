@@ -408,6 +408,7 @@ window.DEFORM = (() => {
     brow_r: { g: 'brow', kind: 'rigid', pair: 'brow_l', side: 'r', label: '눈썹' },
     nose: { g: 'nose', kind: 'rigid', label: '코' },
     mouth: { g: 'mouth', kind: 'rigid', label: '입' },
+    forehead: { g: 'forehead', kind: 'soft', label: '이마' },
     chin: { g: 'jaw', kind: 'soft', label: '턱 끝' },
     jaw_l: { g: 'jaw', kind: 'soft', pair: 'jaw_r', side: 'l', label: '턱선' },
     jaw_r: { g: 'jaw', kind: 'soft', pair: 'jaw_l', side: 'r', label: '턱선' },
@@ -430,7 +431,7 @@ window.DEFORM = (() => {
     pupil_l: { g: 'eye', kind: 'iris', parent: 'eye_l', pair: 'pupil_r', side: 'l', label: '눈동자' },
     pupil_r: { g: 'eye', kind: 'iris', parent: 'eye_r', pair: 'pupil_l', side: 'r', label: '눈동자' },
   };
-  const FD_ORDER = ['cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r',
+  const FD_ORDER = ['forehead', 'cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r',
     'pupil_l', 'pupil_r', 'lip_up', 'lip_lo', 'mouth_cl', 'mouth_cr',
     'eye_l_up', 'eye_l_lo', 'eye_l_in', 'eye_l_out', 'eye_r_up', 'eye_r_lo', 'eye_r_in', 'eye_r_out'];
   const fdSoft = name => FD[name].kind !== 'rigid';       // 옮기기만 되는 부위 (턱·볼·세부 점·눈동자)
@@ -438,7 +439,13 @@ window.DEFORM = (() => {
   const PUPILS = ['pupil_l', 'pupil_r'];
   const EYES = ['eye_l', 'eye_r'], BROWS = ['brow_l', 'brow_r'], JAWS = ['jaw_l', 'jaw_r'], CHEEKS = ['cheek_l', 'cheek_r'];
   // k: s 크기 · w 가로 · h 세로 · rot 기울기 · dx 좌우 · dy 위아래.  sign -1 = 슬라이더 +가 위쪽
+  const FD_PINCH = ['chin', 'forehead'];     // 가로로 좁히기·넓히기(w)가 되는 부드러운 부위
   const FD_GROUPS = {
+    forehead: [
+      { zs: ['forehead'], k: 'dy', label: '이마 높이', sign: -1, hint: '− 좁게 / + 넓게' },
+      { zs: ['forehead'], k: 'w', label: '이마 너비', hint: '− 좁게 / + 넓게' },
+      { zs: ['forehead'], k: 'dx', label: '이마 좌우' },
+    ],
     eye: [
       { zs: EYES, k: 's', label: '크기' },
       { zs: EYES, k: 'w', label: '가로 길이' },
@@ -527,6 +534,7 @@ window.DEFORM = (() => {
     const z = fdZones && fdZones[name];
     if (!z) return 0;
     if (FD[name].kind === 'iris') return 1.2 * z.rx;       // 눈동자: 반지름의 1.2배까지
+    if (name === 'forehead') return 0.32 * Math.max(z.rx, z.ry);   // 이마: 눈썹 위에서 다 풀어야 해서 조금만
     return (fdSoft(name) ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
   }
   function fdPutT(name, t) {
@@ -535,7 +543,7 @@ window.DEFORM = (() => {
     if (lim > 0 && dn > lim) { t.dx *= lim / dn; t.dy *= lim / dn; }
     t.s = clamp(t.s, -0.4, 0.6); t.w = clamp(t.w, -0.4, 0.6); t.h = clamp(t.h, -0.4, 0.6);
     t.rot = clamp(t.rot, -FD_ROT_MAX, FD_ROT_MAX);
-    if (fdSoft(name)) { t.s = 0; t.h = 0; t.rot = 0; if (name !== 'chin') t.w = 0; }
+    if (fdSoft(name)) { t.s = 0; t.h = 0; t.rot = 0; if (!FD_PINCH.includes(name)) t.w = 0; }
     if (fdIsZero(t)) delete cfg.fd.t[name];
     else cfg.fd.t[name] = t;
   }
