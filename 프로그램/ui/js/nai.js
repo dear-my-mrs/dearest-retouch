@@ -465,7 +465,7 @@ window.NAI = (() => {
       b.onclick = () => setFixMode(b.dataset.m);
     });
     if (window.DEFORM) {
-      window.DEFORM.init();
+      window.DEFORM.init(st);
       if (window.DEFORM.onDirtyChange) window.DEFORM.onDirtyChange(() => syncStudioSaveBtn());
     }
     if (window.LIQUIFY) {

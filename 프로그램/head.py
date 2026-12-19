@@ -26,6 +26,16 @@ def set_plate(plate=None, hole=None):
     _mode.plate_hole = hole
 
 
+def set_fill(on=True):
+    """빈 배경 메우기 켜기/끄기. 끄면 캐릭터를 오려서 옮기지 않고, 포토샵 유동화처럼 배경까지 같이 당겨요.
+    (메운 자리가 흐려지거나 엉뚱하게 그려지는 그림에서 사용자가 고르는 선택지. 기본은 켜짐)"""
+    _mode.nofill = not on
+
+
+def _nofill():
+    return bool(getattr(_mode, 'nofill', False))
+
+
 def make_plate(rgb, alpha, fast=False):
     """캐릭터(머리카락 옅은 끝까지)를 넉넉하게 통째로 지우고 배경만 보고 메운 배경판.
     움직인 근처만 조금씩 메우면 남은 머리카락을 보고 AI 가 머리를 이어 그려서 '유령 머리'가 생겨요."""
@@ -587,6 +597,11 @@ def _composite(rgb, alpha, px, py, wm=None, fh=100.0, tiled=False, layer_alpha=N
     moved = (disp > 0.3).astype(np.uint8)
     if moved.sum() == 0:
         return rgb
+    if _nofill():
+        # 메우지 않음: 같은 움직임을 그림 전체(배경 포함)에 그대로 적용. 빈자리가 생기지 않아서 메울 것도 없어요.
+        if _reuse():
+            _mode.alpha = cv2.remap(m, px, py, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return np.clip(cv2.remap(rgb.astype(np.float32), px, py, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 1)
     pad = max(3, int(fh * 0.02))
     moved_zone = cv2.dilate(moved, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * pad + 1, 2 * pad + 1))) > 0
     wa = cv2.remap(m, px, py, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
@@ -999,7 +1014,7 @@ def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, f
     # 화면 가장자리는 움직이지 않게(밖에서 끌어올 그림이 없으니 번짐 방지)
     edge = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
     f = np.clip(edge / max(4.0, 0.3 * fh), 0, 1); f = f * f * (3 - 2 * f)
-    if fill and alpha is not None and available():
+    if fill and alpha is not None and available() and not _nofill():
         # 화면 밖에서 끌어오는 곳은 '빈 곳'이 되고 AI 가 배경으로 채워요.
         # 다만 머리카락이 화면 테두리에 걸려 잘린 쪽은 그 테두리를 고정 (안 그러면 잘린 머리 끝이 일자로 드러남)
         inf = (1 - t) > 0.05

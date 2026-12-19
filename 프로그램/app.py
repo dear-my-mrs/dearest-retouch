@@ -241,7 +241,7 @@ class Api:
     def ui_set(self, key, value):
         """화면 상태(마지막 탭 · 라이트/다크 · 사이드바 접힘) 저장.
         WebView2 가 개인 모드로 떠서 localStorage 는 앱을 껐다 켜면 지워지므로 설정.json 에 둔다."""
-        if key not in ('last_tab', 'theme', 'sb_collapsed'):
+        if key not in ('last_tab', 'theme', 'sb_collapsed', 'df_fill_mode'):
             return False
         ui = self._settings.setdefault('ui', {})
         if ui.get(key) != value:
@@ -2051,7 +2051,11 @@ class Api:
                 bg_on = (bg_blur > 0.001 or bg_desat > 0.001)
                 erase_on = bool(cfg.get('erase'))
                 fill_mode = str(cfg.get('fill_mode') or 'lama')
+                no_fill = (fill_mode == 'none')         # 메우지 않음: 포토샵 유동화처럼 배경째 당김 (배경판·AI 메우기 생략)
                 use_nai_bg = (fill_mode == 'nai') and (is_bake or bool(cfg.get('preview_nai_bg')))
+                fd_cfg = cfg.get('fd') if isinstance(cfg.get('fd'), dict) else {}
+                import facedetail
+                fd_on = facedetail.has_ops(fd_cfg)
                 nai_model_bg = str(cfg.get('nai_model') or 'nai-diffusion-4-5-full')
 
                 if 'L_prev' not in c and core.nose_available():
@@ -2086,6 +2090,9 @@ class Api:
                     alpha = c.get('alpha_prev')
 
                 wr = float(rgb.shape[1])
+                # 얼굴 부위 영역: 자동 인식 + 사용자가 자리를 맞춘 것. 비율 좌표라 어느 해상도에서나 같아요.
+                fd_auto = facedetail.auto_zones(L_prev, float(c['rgb_prev'].shape[1])) if isinstance(L_prev, np.ndarray) else None
+                fd_zones, fd_usable = facedetail.merge_zones(fd_auto, fd_cfg.get('zones'), c['size'][0], c['size'][1])
                 head_center_px = None
                 shoulders_info = None
                 widen_warn = None
@@ -2096,7 +2103,7 @@ class Api:
                 else:
                     moves = (head_amt > 0.001 or widen_on or neck_amt > 0.001)
                     pl, ph_hole = None, None
-                    if moves and alpha is not None and not use_nai_bg:
+                    if moves and alpha is not None and not use_nai_bg and not no_fill:
                         if is_bake:
                             if 'plate_full' not in c:
                                 _hmod.set_mode(None)
@@ -2120,8 +2127,12 @@ class Api:
 
                     _hmod.set_mode(None if is_bake else ('fast' if is_fast else 'preview'), alpha)
                     _hmod.set_plate(pl if moves else None, ph_hole if moves else None)
+                    _hmod.set_fill(not no_fill)
                     try:
                         out_rgb = rgb
+                        if fd_on and fd_zones:
+                            # 얼굴 만지기(부위별 세부 조정)를 가장 먼저: 영역 자리가 원본 그림 기준이라서
+                            out_rgb = facedetail.apply(out_rgb, fd_zones, fd_usable, fd_cfg.get('t') or {})
                         if face_on and L is not None:
                             import faceshape
                             out_rgb = faceshape.apply(out_rgb, L, *fsv)
@@ -2185,6 +2196,7 @@ class Api:
                     finally:
                         _hmod.set_mode(None)
                         _hmod.set_plate(None)
+                        _hmod.set_fill(True)
 
                 out_im = Image.fromarray((np.clip(out_rgb, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8))
                 if is_bake:
@@ -2210,6 +2222,8 @@ class Api:
                     sh=shn,
                     sh_unsure=bool(shoulders_info and shoulders_info.get('unsure')),
                     widen_warn=widen_warn,
+                    fd_zones=fd_zones,
+                    fd_auto=bool(fd_auto),
                 )
         except Exception as e:
             _log_error('통합 체형·얼굴 변형', e)
@@ -2364,6 +2378,9 @@ class Api:
                     import touch as _tc0
                     fx = _tc0.eff_fx(fx, per)
                     moves = any(fx.get(k) for k in ('head', 'widen', 'neck')) or bool(per)
+                    no_fill = str(fx.get('bg_fill_mode') or 'lama') == 'none'      # 메우지 않음: 배경째 당김
+                    if no_fill:
+                        moves = False
                     if moves and c_full.get('alpha') is not None and 'plate' not in c_full:
                         _hmod.set_mode(None)
                         _hmod._mode.plate_quick = True
@@ -2382,6 +2399,7 @@ class Api:
                         pl, ph = c['plate']
                     _hmod.set_mode('fast' if fast else 'preview', c.get('alpha'))
                     _hmod.set_plate(pl if moves else None, ph if moves else None)
+                    _hmod.set_fill(not no_fill)
                     if per.get('off'):
                         fx = dict(fx, nose=False, faceshape=False, neck=False, head=False, widen=False)
                     if per.get('widen_off'):
@@ -2538,6 +2556,7 @@ class Api:
                     finally:
                         _hmod.set_mode(None)
                         _hmod.set_plate(None)
+                        _hmod.set_fill(True)
                         c = c_full
                     if gen != self._pgen and not fast:
                         return dict(stale=True)

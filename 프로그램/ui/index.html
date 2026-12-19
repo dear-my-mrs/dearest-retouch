@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=273">
+<link rel="stylesheet" href="styles.css?v=274">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -71,7 +71,7 @@
       <nav class="nav-tabs" id="mainNav">
         <button class="nav-tab active" data-tab="output" data-tip="NAI 오토세이버 Direct API 다중 병렬 생성 (Ctrl+1)">출력 <span class="tab-badge out-live-badge hidden" id="outNavBadge">●</span></button>
         <button class="nav-tab" data-tab="cull" data-tip="얼굴 선별 · 오토세이버 비교 (Ctrl+2)">셀렉</button>
-        <button class="nav-tab" data-tab="nai" data-tip="부분수정 · 체형/얼굴(머리 작게·어깨) · 픽셀 유동화 · 광택제거 · 브러쉬 통합 편집 (Ctrl+3)">한장 편집</button>
+        <button class="nav-tab" data-tab="nai" data-tip="부분수정 · 체형/얼굴(머리 작게·어깨·얼굴 만지기) · 픽셀 유동화 · 광택제거 · 브러쉬 통합 편집 (Ctrl+3)">한장 편집</button>
         <button class="nav-tab" data-tab="retouch" data-tip="색감 프리셋 · 광택 · 2배 확대 (Ctrl+4)">보정</button>
         <button class="nav-tab" data-tab="crop" data-tip="얼굴 중심 프레임 자르기 (Ctrl+5)">자르기</button>
         <button class="nav-tab" data-tab="review" data-tip="일괄 처리 전후 검수 (Ctrl+6)">검수 <span class="tab-badge hidden" id="rvBadge">0</span></button>
@@ -1013,10 +1013,13 @@
                 <div class="row hidden" id="deformToolsRow">
                   <div class="seg" id="dfPinSeg">
                     <button class="active" data-p="none" data-tip="변형 결과 보기">변형 보기</button>
+                    <button data-p="face" data-tip="눈·눈썹·코·입·턱·볼을 화면에서 직접 끌어서 옮기기 · 크기 · 기울기 조절">얼굴 만지기</button>
                     <button data-p="head" data-tip="화면에서 초록 핀을 클릭·드래그해 머리 축소 중심을 직접 지정">머리 중심 핀</button>
                     <button data-p="sh" data-tip="화면에서 파랑(왼)·주황(오른) 핀을 끌어 어깨 위치를 직접 지정">어깨 핀</button>
                   </div>
                   <button class="btn btn-sm btn-ghost hidden" id="btnDfPinReset">핀 자동</button>
+                  <button class="btn btn-sm btn-ghost hidden" id="btnDfFdPlace" data-tip="동그라미가 부위에서 벗어나 있을 때: 켜고 동그라미를 끌어 눈·코·입 위에 맞춰 주세요 (그림은 안 바뀜)">자리 맞추기</button>
+                  <button class="btn btn-sm btn-ghost hidden" id="btnDfFdPlaceReset" data-tip="직접 맞춘 자리를 버리고 자동 인식 자리로">자리 자동</button>
                   <span class="dock-sep"></span>
                   <button class="btn btn-sm btn-ghost" id="btnDfReset" disabled data-tip="이 장의 체형·얼굴 슬라이더를 모두 0으로 되돌리기">변형 초기화</button>
                 </div>
@@ -1374,15 +1377,50 @@
               </div>
 
               <div class="sec">
+                <div class="sec-h">
+                  <span>얼굴 세부 조정</span>
+                  <button class="btn btn-sm btn-ghost" id="btnDfFdResetAll" disabled data-tip="얼굴 세부 조정을 모두 0으로">모두 되돌리기</button>
+                </div>
+                <div class="sec-b">
+                  <div class="seg full" id="dfFdGroupSeg">
+                    <button class="active" data-g="eye">눈</button>
+                    <button data-g="brow">눈썹</button>
+                    <button data-g="nose">코</button>
+                    <button data-g="mouth">입</button>
+                    <button data-g="jaw">턱</button>
+                    <button data-g="cheek">볼</button>
+                  </div>
+                  <div id="dfFdPairBox" class="mt-6">
+                    <div class="set-row sw-line">
+                      <span>양쪽 같이</span>
+                      <input type="checkbox" class="sw-inp" id="dfFdLink" checked>
+                    </div>
+                    <div class="seg full hidden mt-4" id="dfFdSideSeg">
+                      <button class="active" data-s="l">그림 왼쪽</button>
+                      <button data-s="r">그림 오른쪽</button>
+                    </div>
+                  </div>
+                  <div id="dfFdRows" class="mt-4"></div>
+                  <div class="row mt-4" style="gap:6px;">
+                    <button class="btn btn-sm" style="flex:1" id="btnDfFdGo" data-tip="화면에서 부위를 직접 잡고 끌어서 만지기">화면에서 직접 만지기</button>
+                    <button class="btn btn-sm btn-ghost" id="btnDfFdResetPart" disabled>이 부위 되돌리기</button>
+                  </div>
+                  <div class="tiny mt-6" id="dfFdHint">부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.</div>
+                </div>
+              </div>
+
+              <div class="sec">
                 <div class="sec-h"><span>빈 배경 메우기 · 배경 효과</span></div>
                 <div class="sec-b">
                   <div class="sl-row">
-                    <div class="sl-head"><span>빈 배경 메우기 엔진</span></div>
+                    <div class="sl-head"><span>빈 배경 메우기</span></div>
                     <select id="dfFillMode">
                       <option value="lama">로컬 LaMa AI (무료 · 빠름)</option>
                       <option value="nai">NAI API (고품질 인페인트)</option>
+                      <option value="none">메우지 않음 (포토샵처럼 배경째 당김)</option>
                     </select>
                   </div>
+                  <div class="tiny hidden" id="dfFillNoneNote" style="margin-top:4px;">머리 · 어깨 · 목을 바꿀 때 배경을 새로 그리지 않고 같이 당깁니다. 단순한 배경에 잘 맞고, 직선이 많은 배경은 살짝 휠 수 있습니다.</div>
                   <div id="dfNaiBgBox" class="hidden" style="margin-top:5px;">
                     <button class="btn btn-sm" style="width:100%;" id="btnDfNaiBgPrev" disabled>NAI 빈 배경 메우기 미리보기</button>
                   </div>
@@ -1404,7 +1442,7 @@
                     </div>
                   </details>
                   <div class="tiny mt-6" id="dfStatusInfo">슬라이더를 움직이면 이 장에만 변형이 적용됩니다.</div>
-                  <button class="btn btn-sm mt-6" style="width:100%;" id="btnDfBake" disabled data-tip="현재 변형을 원본 해상도 + AI 배경 메우기로 캔버스에 합치고 다른 도구로 이어서 다듬습니다">캔버스에 반영 (계속 편집)</button>
+                  <button class="btn btn-sm mt-6" style="width:100%;" id="btnDfBake" disabled data-tip="현재 변형을 원본 해상도로 캔버스에 합치고 다른 도구로 이어서 다듬습니다">캔버스에 반영 (계속 편집)</button>
                 </div>
               </div>
             </div>
@@ -1838,6 +1876,7 @@
                     <select id="fxBgFillMode">
                       <option value="lama">로컬 LaMa (무료 · 빠름)</option>
                       <option value="nai">NAI API (고품질 인페인트)</option>
+                      <option value="none">메우지 않음 (포토샵처럼 배경째 당김)</option>
                     </select>
                   </div>
                   <div class="sl-row hidden" id="rtNaiModelBox" style="margin-bottom:6px;">
@@ -2193,6 +2232,7 @@
           <div class="kbd-row"><span>브러쉬 · 문지르기 · 광택제거 · 복원 · 스포이드</span><span class="kbd-keys"><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">G</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">I</kbd><span>/</span><kbd class="mac-kbd">Alt</kbd></span></div>
           <div class="kbd-row"><span>캔버스 회전 / 통합 원본 저장</span><span class="kbd-keys"><kbd class="mac-kbd">R</kbd><span>+드래그 /</span><kbd class="mac-kbd">Ctrl+S</kbd></span></div>
           <div class="kbd-row"><span>일괄 재생성 체크</span><span class="kbd-keys"><kbd class="mac-kbd">C</kbd><span>/</span><kbd class="mac-kbd">Shift+C</kbd></span></div>
+          <div class="kbd-row"><span>체형 · 얼굴 > 얼굴 만지기: 한 단계 되돌리기 · 부위 되돌리기</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">Z</kbd><span>/</span><span>부위 더블클릭</span></span></div>
         </div>
         <div class="kbd-sec">
           <h4>③ 보정 · ④ 자르기 · ⑤ 검수</h4>
@@ -2475,15 +2515,15 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=273"></script>
-<script src="js/output.js?v=273"></script>
-<script src="js/cull.js?v=273"></script>
-<script src="js/deform.js?v=273"></script>
-<script src="js/liquify.js?v=273"></script>
-<script src="js/brush.js?v=273"></script>
-<script src="js/nai.js?v=273"></script>
-<script src="js/retouch.js?v=273"></script>
-<script src="js/crop.js?v=273"></script>
-<script src="js/review.js?v=273"></script>
+<script src="js/core.js?v=274"></script>
+<script src="js/output.js?v=274"></script>
+<script src="js/cull.js?v=274"></script>
+<script src="js/deform.js?v=274"></script>
+<script src="js/liquify.js?v=274"></script>
+<script src="js/brush.js?v=274"></script>
+<script src="js/nai.js?v=274"></script>
+<script src="js/retouch.js?v=274"></script>
+<script src="js/crop.js?v=274"></script>
+<script src="js/review.js?v=274"></script>
 </body>
 </html>

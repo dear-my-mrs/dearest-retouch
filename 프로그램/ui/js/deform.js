@@ -1,4 +1,4 @@
-/* 한장 편집 > 체형·얼굴 변형 (머리 작게 · 정수리 · 어깨 넓히기 · 목 굵게 · 얼굴형 5종 · 배경 흐림 · 인물 제거)
+/* 한장 편집 > 체형·얼굴 변형 (머리 작게 · 정수리 · 어깨 넓히기 · 목 굵게 · 얼굴형 5종 · 얼굴 만지기(부위별) · 배경 흐림 · 인물 제거)
  * - 일괄 설정을 건드리지 않고 현재 선택한 딱 한 장에만 적용!
  * - 슬라이더 드래그 중에는 760px 고속 미리보기, 손을 떼면 1600px 선명 미리보기,
  *   [캔버스에 반영] / 다른 도구 전환 / [원본에 저장] 시 원본 해상도 + AI 배경 메우기로 무손실 합성 (Ctrl+Z 실행취소 지원) */
@@ -11,7 +11,7 @@ window.DEFORM = (() => {
   let scale = 1, tx = 0, ty = 0;
   let panDrag = null;
 
-  let pinMode = 'none';       // 'none' | 'head' | 'sh'
+  let pinMode = 'none';       // 'none' | 'face' | 'head' | 'sh'
   let pinDrag = null;         // { kind: 'head'|'sh', idx: 0|1 }
   let autoHeadC = null;       // [nx, ny]
   let autoSh = null;          // [[lx, ly], [rx, ry]]
@@ -19,7 +19,9 @@ window.DEFORM = (() => {
   let natW = 0, natH = 0;
 
   let _busy = false;
+  let _fdDrawnScale = 0;
   let _queuedQuality = null;
+  let _queuedZones = false;
   let _reqToken = 0;
   let onDirtyChangeCb = null;
 
@@ -42,10 +44,11 @@ window.DEFORM = (() => {
     bg_blur: 0,
     bg_desat: 0,
     erase: false,
-    fill_mode: 'lama',
+    fill_mode: 'lama',        // 'lama' | 'nai' | 'none'(메우지 않음: 배경째 당김)
+    fd: null,                 // 얼굴 만지기: { t: {부위: 변형}, zones: {부위: 직접 맞춘 자리} }
   };
 
-  let cfg = Object.assign({}, DEFAULTS);
+  let cfg = Object.assign({}, DEFAULTS, { fd: { t: {}, zones: {} } });
 
   function hasActiveDeform() {
     if (cfg.erase) return true;
@@ -59,6 +62,7 @@ window.DEFORM = (() => {
       return true;
     }
     if (cfg.bg_blur > 0.001 || cfg.bg_desat > 0.001) return true;
+    if (fdHasOps()) return true;
     return false;
   }
 
@@ -105,7 +109,9 @@ window.DEFORM = (() => {
     if ($('#dfErase')) $('#dfErase').checked = !!cfg.erase;
     if ($('#dfFillMode')) $('#dfFillMode').value = cfg.fill_mode || 'lama';
     if ($('#dfNaiBgBox')) $('#dfNaiBgBox').classList.toggle('hidden', cfg.fill_mode !== 'nai');
+    if ($('#dfFillNoneNote')) $('#dfFillNoneNote').classList.toggle('hidden', cfg.fill_mode !== 'none');
 
+    syncFdPanel();
     updateButtons();
     renderPins();
   }
@@ -122,7 +128,9 @@ window.DEFORM = (() => {
     if (notify && onDirtyChangeCb) onDirtyChangeCb(dirty);
   }
 
-  function init() {
+  function init(st) {
+    const savedFill = st && st.ui && st.ui.df_fill_mode;
+    if (savedFill === 'lama' || savedFill === 'nai' || savedFill === 'none') cfg.fill_mode = savedFill;
     const bindSlider = (id, key, defVal, onAfter) => {
       const el = $(id);
       if (!el) return;
@@ -190,7 +198,9 @@ window.DEFORM = (() => {
     if ($('#dfFillMode')) {
       $('#dfFillMode').onchange = e => {
         cfg.fill_mode = e.target.value || 'lama';
+        uiSave('df_fill_mode', cfg.fill_mode);
         syncUIFromCfg();
+        requestPreview('preview');
       };
     }
     if ($('#btnDfNaiBgPrev')) {
@@ -229,6 +239,7 @@ window.DEFORM = (() => {
     };
 
     bindStage();
+    bindFace();
     syncUIFromCfg();
   }
 
@@ -238,12 +249,20 @@ window.DEFORM = (() => {
     const layer = $('#deformPinLayer');
     if (layer) {
       layer.classList.toggle('click-place', pinMode === 'head');
+      layer.classList.toggle('fd-place', pinMode === 'face' && fdPlace);
+    }
+    if (pinMode !== 'face' && fdPlace) {
+      fdPlace = false;
+      if (fdHasOps()) requestPreview('preview');
     }
     if ((pinMode === 'head' && !autoHeadC) || (pinMode === 'sh' && !autoSh)) {
       requestPreview('preview', false, true);
     }
+    if (pinMode === 'face') ensureZones();
     updateButtons();
     renderPins();
+    syncFdPanel();
+    syncOverlayVisibility();
   }
 
   function renderPins() {
@@ -251,6 +270,7 @@ window.DEFORM = (() => {
     if (!layer) return;
     layer.innerHTML = '';
     if (!curPath || holdOrig || pinMode === 'none') return;
+    if (pinMode === 'face') { renderFace(layer); return; }
     const aspH = (natW > 0 && natH > 0) ? (natH / natW) : 1.45;
 
     if (pinMode === 'head') {
@@ -279,10 +299,521 @@ window.DEFORM = (() => {
     }
   }
 
+  function clientToNorm(e) {
+    const baseIm = $('#deformBaseImg');
+    const r = baseIm.getBoundingClientRect();
+    const aspH = (natW > 0 && natH > 0) ? (natH / natW) : (r.height / Math.max(1, r.width));
+    const nx = Math.max(-0.1, Math.min(1.1, (e.clientX - r.left) / Math.max(1, r.width)));
+    const ny = Math.max(-0.1, Math.min(aspH * 1.1, ((e.clientY - r.top) / Math.max(1, r.height)) * aspH));
+    return [nx, ny];
+  }
+
+  /* ───────── 얼굴 만지기 (부위별 세부 조정) ─────────
+   * 포토샵 '얼굴 인식 유동화' · 심즈4 얼굴 만들기처럼 부위를 화면에서 직접 잡아 옮기기 · 크기 · 가로 · 세로 · 기울기.
+   * 좌표는 모두 그림 가로 길이로 나눈 비율(핀과 같음). 실제 변형은 서버(facedetail.py)가 계산. */
+  const FD = {
+    eye_l: { g: 'eye', kind: 'rigid', pair: 'eye_r', side: 'l', label: '눈' },
+    eye_r: { g: 'eye', kind: 'rigid', pair: 'eye_l', side: 'r', label: '눈' },
+    brow_l: { g: 'brow', kind: 'rigid', pair: 'brow_r', side: 'l', label: '눈썹' },
+    brow_r: { g: 'brow', kind: 'rigid', pair: 'brow_l', side: 'r', label: '눈썹' },
+    nose: { g: 'nose', kind: 'rigid', label: '코' },
+    mouth: { g: 'mouth', kind: 'rigid', label: '입' },
+    chin: { g: 'jaw', kind: 'soft', label: '턱 끝' },
+    jaw_l: { g: 'jaw', kind: 'soft', pair: 'jaw_r', side: 'l', label: '턱선' },
+    jaw_r: { g: 'jaw', kind: 'soft', pair: 'jaw_l', side: 'r', label: '턱선' },
+    cheek_l: { g: 'cheek', kind: 'soft', pair: 'cheek_r', side: 'l', label: '볼' },
+    cheek_r: { g: 'cheek', kind: 'soft', pair: 'cheek_l', side: 'r', label: '볼' },
+  };
+  const FD_ORDER = ['cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r'];
+  const EYES = ['eye_l', 'eye_r'], BROWS = ['brow_l', 'brow_r'], JAWS = ['jaw_l', 'jaw_r'], CHEEKS = ['cheek_l', 'cheek_r'];
+  // k: s 크기 · w 가로 · h 세로 · rot 기울기 · dx 좌우 · dy 위아래.  sign -1 = 슬라이더 +가 위쪽
+  const FD_GROUPS = {
+    eye: [
+      { zs: EYES, k: 's', label: '크기' },
+      { zs: EYES, k: 'w', label: '가로 길이' },
+      { zs: EYES, k: 'h', label: '세로 높이' },
+      { zs: EYES, k: 'rot', label: '눈꼬리', hint: '− 내림 / + 올림' },
+      { zs: EYES, k: 'dx', label: '간격', hint: '− 모음 / + 벌림' },
+      { zs: EYES, k: 'dy', label: '높이', sign: -1 },
+    ],
+    brow: [
+      { zs: BROWS, k: 'dy', label: '높이', sign: -1 },
+      { zs: BROWS, k: 'rot', label: '기울기', hint: '− 처짐 / + 올라감' },
+      { zs: BROWS, k: 'dx', label: '간격', hint: '− 모음 / + 벌림' },
+      { zs: BROWS, k: 'w', label: '길이' },
+      { zs: BROWS, k: 'h', label: '두께' },
+    ],
+    nose: [
+      { zs: ['nose'], k: 's', label: '크기' },
+      { zs: ['nose'], k: 'w', label: '너비' },
+      { zs: ['nose'], k: 'h', label: '길이' },
+      { zs: ['nose'], k: 'dy', label: '높이', sign: -1 },
+      { zs: ['nose'], k: 'dx', label: '좌우' },
+    ],
+    mouth: [
+      { zs: ['mouth'], k: 's', label: '크기' },
+      { zs: ['mouth'], k: 'w', label: '너비' },
+      { zs: ['mouth'], k: 'h', label: '두께' },
+      { zs: ['mouth'], k: 'dy', label: '높이', sign: -1 },
+      { zs: ['mouth'], k: 'dx', label: '좌우' },
+      { zs: ['mouth'], k: 'rot', label: '기울기' },
+    ],
+    jaw: [
+      { zs: ['chin'], k: 'dy', label: '턱 끝 길이', hint: '− 짧게 / + 길게' },
+      { zs: ['chin'], k: 'dx', label: '턱 끝 좌우' },
+      { zs: JAWS, k: 'dx', label: '턱선 너비', hint: '− 갸름 / + 넓게' },
+      { zs: JAWS, k: 'dy', label: '턱선 높이', sign: -1 },
+    ],
+    cheek: [
+      { zs: CHEEKS, k: 'dx', label: '볼 너비', hint: '− 갸름 / + 통통' },
+      { zs: CHEEKS, k: 'dy', label: '볼 높이', sign: -1 },
+    ],
+  };
+  const FD_T0 = { dx: 0, dy: 0, s: 0, w: 0, h: 0, rot: 0 };
+  const FD_ROT_MAX = 25;
+
+  let fdZones = null;         // 서버가 알려 준 부위 영역 (자동 인식 + 직접 맞춘 자리)
+  let fdAuto = false;         // 얼굴 자동 인식 성공 여부
+  let fdSel = null;           // 화면에서 고른 부위
+  let fdGroup = 'eye';
+  let fdSide = 'l';
+  let fdLink = true;          // 양쪽 같이
+  let fdPlace = false;        // 자리 맞추기 (동그라미만 옮김)
+  let fdDrag = null;
+  let fdLastClick = null;
+  let fdUndo = [];
+  let fdSliderArmed = true;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  function fdFresh(zones) { return { t: {}, zones: zones || {} }; }
+  function fdT(name) { return Object.assign({}, FD_T0, (cfg.fd && cfg.fd.t[name]) || null); }
+  function fdIsZero(t) {
+    return !t || (Math.abs(t.dx) < 1e-5 && Math.abs(t.dy) < 1e-5 && Math.abs(t.s) < 1e-4 && Math.abs(t.w) < 1e-4 && Math.abs(t.h) < 1e-4 && Math.abs(t.rot) < 0.01);
+  }
+  function fdHasOps() {
+    if (!cfg.fd) return false;
+    return Object.keys(cfg.fd.t).some(n => !fdIsZero(cfg.fd.t[n]));
+  }
+  function fdUsable(name) {
+    const z = fdZones && fdZones[name];
+    return !!z && (!z.guess || !!z.user);
+  }
+  function fdLim(name) {
+    const z = fdZones && fdZones[name];
+    if (!z) return 0;
+    return (FD[name].kind === 'soft' ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
+  }
+  function fdPutT(name, t) {
+    const lim = fdLim(name);
+    const dn = Math.hypot(t.dx, t.dy);
+    if (lim > 0 && dn > lim) { t.dx *= lim / dn; t.dy *= lim / dn; }
+    t.s = clamp(t.s, -0.4, 0.6); t.w = clamp(t.w, -0.4, 0.6); t.h = clamp(t.h, -0.4, 0.6);
+    t.rot = clamp(t.rot, -FD_ROT_MAX, FD_ROT_MAX);
+    if (FD[name].kind === 'soft') { t.s = 0; t.w = 0; t.h = 0; t.rot = 0; }
+    if (fdIsZero(t)) delete cfg.fd.t[name];
+    else cfg.fd.t[name] = t;
+  }
+  function fdMirrorTo(name) {
+    const pair = FD[name].pair;
+    if (!pair || !fdLink) return;
+    const t = fdT(name);
+    fdPutT(pair, { dx: -t.dx, dy: t.dy, s: t.s, w: t.w, h: t.h, rot: -t.rot });
+  }
+  function fdPushUndo() {
+    fdUndo.push(JSON.stringify(cfg.fd));
+    if (fdUndo.length > 60) fdUndo.shift();
+  }
+  function fdAfterChange(quality) {
+    renderPins();
+    syncFdPanel();
+    updateButtons();
+    syncOverlayVisibility();
+    requestPreview(quality || 'preview');
+  }
+  /* 화면에 그릴 모양. base=true 면 변형을 뺀 원래 자리(자리 맞추기용) */
+  function fdGeom(name, base) {
+    const z = fdZones && fdZones[name];
+    if (!z) return null;
+    let cx = z.c[0], cy = z.c[1], rx = z.rx, ry = z.ry, ang = z.ang || 0;
+    if (!base) {
+      const t = fdT(name);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      cx += t.dx * c - t.dy * s;
+      cy += t.dx * s + t.dy * c;
+      if (FD[name].kind === 'rigid') {
+        rx *= clamp((1 + t.s) * (1 + t.w), 0.6, 1.6);
+        ry *= clamp((1 + t.s) * (1 + t.h), 0.6, 1.6);
+        ang += t.rot * Math.PI / 180;
+      }
+    }
+    return { cx, cy, rx, ry, ang };
+  }
+
+  function fdRowZone(row) {
+    if (row.zs.length < 2) return row.zs[0];
+    return (fdLink || fdSide === 'l') ? row.zs[0] : row.zs[1];
+  }
+  function fdRowSign(row, name) {
+    let sg = row.sign || 1;
+    if (row.zs.length === 2) {
+      const left = FD[name].side === 'l';
+      if (row.k === 'dx') sg *= left ? -1 : 1;      // + = 바깥으로(벌림)
+      if (row.k === 'rot') sg *= left ? 1 : -1;     // + = 바깥쪽 끝이 올라감
+    }
+    return sg;
+  }
+  function fdRowRange(row) {
+    if (row.k === 'rot') return [-FD_ROT_MAX, FD_ROT_MAX, '°'];
+    if (row.k === 'dx' || row.k === 'dy') return [-100, 100, ''];
+    return [-40, 60, '%'];
+  }
+  function fdRowGet(row) {
+    const name = fdRowZone(row);
+    const t = fdT(name);
+    const sg = fdRowSign(row, name);
+    if (row.k === 'dx' || row.k === 'dy') {
+      const lim = fdLim(name);
+      return lim > 0 ? Math.round(sg * t[row.k] / lim * 100) : 0;
+    }
+    if (row.k === 'rot') return Math.round(sg * t.rot);
+    return Math.round(t[row.k] * 100);
+  }
+  function fdRowSet(row, v) {
+    const name = fdRowZone(row);
+    const t = fdT(name);
+    const sg = fdRowSign(row, name);
+    if (row.k === 'dx' || row.k === 'dy') t[row.k] = sg * (v / 100) * fdLim(name);
+    else if (row.k === 'rot') t.rot = sg * v;
+    else t[row.k] = v / 100;
+    fdPutT(name, t);
+    if (row.zs.length === 2) fdMirrorTo(name);
+  }
+  function fdValText(row, v) {
+    const unit = fdRowRange(row)[2];
+    return (v > 0 ? '+' : '') + v + unit;
+  }
+
+  function buildFdPanel() {
+    const box = $('#dfFdRows');
+    if (!box) return;
+    const rows = FD_GROUPS[fdGroup] || [];
+    $$('#dfFdGroupSeg button').forEach(b => b.classList.toggle('active', b.dataset.g === fdGroup));
+    const paired = rows.some(r => r.zs.length === 2);
+    if ($('#dfFdPairBox')) $('#dfFdPairBox').classList.toggle('hidden', !paired);
+    if ($('#dfFdLink')) $('#dfFdLink').checked = fdLink;
+    if ($('#dfFdSideSeg')) $('#dfFdSideSeg').classList.toggle('hidden', fdLink);
+    $$('#dfFdSideSeg button').forEach(b => b.classList.toggle('active', b.dataset.s === fdSide));
+    box.innerHTML = rows.map((row, i) => {
+      const [mn, mx] = fdRowRange(row);
+      const hint = row.hint ? ` <span class="tiny">(${row.hint})</span>` : '';
+      return `<div class="sl-row"><div class="sl-head"><span>${row.label}${hint}</span><span class="sl-val" data-fdv="${i}">0</span></div>` +
+        `<input type="range" data-fdi="${i}" min="${mn}" max="${mx}" step="1" value="0"></div>`;
+    }).join('');
+    box.querySelectorAll('input[type="range"]').forEach(el => {
+      const row = rows[parseInt(el.dataset.fdi, 10)];
+      const apply = (v, quality) => {
+        if (!fdUsable(fdRowZone(row))) return;
+        if (fdSliderArmed) { fdPushUndo(); fdSliderArmed = false; }
+        fdRowSet(row, v);
+        const name = fdRowZone(row);
+        if (!fdSel || FD[fdSel].g !== fdGroup) fdSel = name;
+        renderPins();
+        syncFdPanel(el);
+        updateButtons();
+        syncOverlayVisibility();
+        requestPreview(quality);
+      };
+      el.oninput = () => apply(parseFloat(el.value) || 0, 'fast');
+      el.onchange = () => { apply(parseFloat(el.value) || 0, 'preview'); fdSliderArmed = true; };
+      el.ondblclick = () => { fdSliderArmed = true; apply(0, 'preview'); fdSliderArmed = true; };
+    });
+    syncFdPanel();
+  }
+
+  /* 슬라이더 값만 다시 맞춤 (끌고 있는 슬라이더는 건드리지 않음) */
+  function syncFdPanel(skipEl) {
+    const box = $('#dfFdRows');
+    if (!box) return;
+    const rows = FD_GROUPS[fdGroup] || [];
+    box.querySelectorAll('input[type="range"]').forEach(el => {
+      const i = parseInt(el.dataset.fdi, 10);
+      const row = rows[i];
+      if (!row) return;
+      const ok = fdUsable(fdRowZone(row));
+      el.disabled = !ok;
+      const v = el === skipEl ? (parseFloat(el.value) || 0) : fdRowGet(row);
+      if (el !== skipEl) {
+        el.value = v;
+        if (window.syncRangeFill) window.syncRangeFill(el);
+      }
+      const vEl = box.querySelector(`[data-fdv="${i}"]`);
+      if (vEl && !vEl.querySelector('input')) vEl.textContent = fdValText(row, v);
+    });
+    const groupDirty = rows.some(r => r.zs.some(n => !fdIsZero(cfg.fd.t[n])));
+    if ($('#btnDfFdResetPart')) $('#btnDfFdResetPart').disabled = !groupDirty;
+    if ($('#btnDfFdResetAll')) $('#btnDfFdResetAll').disabled = !fdHasOps();
+    if ($('#btnDfFdGo')) {
+      $('#btnDfFdGo').classList.toggle('btn-pin-on', pinMode === 'face');
+      $('#btnDfFdGo').textContent = pinMode === 'face' ? '직접 만지기 끝내기' : '화면에서 직접 만지기';
+    }
+    const hint = $('#dfFdHint');
+    if (hint) {
+      if (fdZones && !fdAuto && !Object.keys(cfg.fd.zones).length) {
+        hint.textContent = '이 그림은 얼굴을 자동으로 찾지 못했습니다. [화면에서 직접 만지기] → 위쪽 [자리 맞추기]를 켜고 동그라미를 눈 · 코 · 입 위에 올린 뒤 만져 주세요.';
+      } else if (pinMode === 'face' && fdPlace) {
+        hint.textContent = '자리 맞추기: 동그라미를 끌어 부위 위에 올리고, 둘레의 점으로 크기를 맞춥니다. 그림은 바뀌지 않습니다.';
+      } else {
+        hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.';
+      }
+    }
+    if ($('#btnDfFdPlace')) {
+      $('#btnDfFdPlace').classList.toggle('hidden', pinMode !== 'face');
+      $('#btnDfFdPlace').classList.toggle('btn-pin-on', fdPlace);
+    }
+    if ($('#btnDfFdPlaceReset')) {
+      $('#btnDfFdPlaceReset').classList.toggle('hidden', pinMode !== 'face' || !Object.keys(cfg.fd.zones).length);
+    }
+  }
+
+  function fdSelect(name) {
+    fdSel = name;
+    if (name && FD[name]) {
+      const g = FD[name].g;
+      if (FD[name].side) fdSide = FD[name].side;
+      if (g !== fdGroup) { fdGroup = g; buildFdPanel(); }
+      else if (!fdLink) buildFdPanel();
+    }
+  }
+
+  function renderFace(layer) {
+    if (!fdZones || !natW || !natH) return;
+    const aspH = natH / natW;
+    const lw = Math.max(1, layer.clientWidth);
+    const K = 1000;
+    const u = K / (lw * Math.max(scale, 0.05));      // 화면 1px 이 viewBox 에서 차지하는 길이 (확대해도 손잡이 크기는 그대로)
+    const f = v => (Math.round(v * 100) / 100);
+    let html = `<svg class="fd-svg" style="--k:${f(1 / Math.max(scale, 0.05))}" viewBox="0 0 ${K} ${f(K * aspH)}" preserveAspectRatio="none">`;
+    FD_ORDER.forEach(name => {
+      const g = fdGeom(name, fdPlace);
+      if (!g) return;
+      const P = FD[name];
+      const z = fdZones[name];
+      const sel = fdSel === name;
+      const pairSel = !sel && fdLink && !fdPlace && fdSel && FD[fdSel].pair === name;
+      const cls = ['fz', P.kind, sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
+      const deg = g.ang * 180 / Math.PI;
+      const rx = g.rx * K, ry = g.ry * K;
+      const side = P.side ? (P.side === 'l' ? ' (왼쪽)' : ' (오른쪽)') : '';
+      html += `<g class="${cls}" data-z="${name}" transform="translate(${f(g.cx * K)} ${f(g.cy * K)}) rotate(${f(deg)})">`;
+      const hr = f(5 * u);
+      if (P.kind === 'rigid') {
+        html += `<ellipse class="fz-hit" data-h="body" rx="${f(rx)}" ry="${f(ry)}"/>` +
+          `<ellipse class="fz-sh" rx="${f(rx)}" ry="${f(ry)}"/><ellipse class="fz-line" rx="${f(rx)}" ry="${f(ry)}"/>`;
+        if (sel) {
+          const st = 20 * u;
+          html += `<line class="fz-stalk" x1="0" y1="${f(-ry)}" x2="0" y2="${f(-ry - st)}"/>` +
+            `<circle class="fz-h rot" data-h="rot" cx="0" cy="${f(-ry - st)}" r="${hr}"><title>기울이기</title></circle>` +
+            `<circle class="fz-h" data-h="w" cx="${f(rx)}" cy="0" r="${hr}"><title>가로</title></circle>` +
+            `<circle class="fz-h" data-h="h" cx="0" cy="${f(ry)}" r="${hr}"><title>세로</title></circle>` +
+            `<circle class="fz-h" data-h="s" cx="${f(rx * 0.7071)}" cy="${f(ry * 0.7071)}" r="${hr}"><title>크기</title></circle>`;
+        }
+      } else {
+        html += `<circle class="fz-ring-sh" r="${f(rx)}"/><circle class="fz-ring" r="${f(rx)}"/>` +
+          `<circle class="fz-hit" data-h="body" r="${f(Math.max(rx * 0.4, 11 * u))}"/>` +
+          `<circle class="fz-dot" r="${f(5.5 * u)}"/>`;
+        if (sel && fdPlace) html += `<circle class="fz-h" data-h="s" cx="${f(rx)}" cy="0" r="${hr}"><title>범위</title></circle>`;
+      }
+      const ly = (P.kind === 'rigid' ? ry : 9 * u) + (sel && P.kind === 'rigid' ? 25 : 16) * u;
+      html += `<text class="fz-lbl" transform="rotate(${f(-deg)})" x="0" y="${f(ly)}" font-size="${f(11 * u)}" stroke-width="${f(3 * u)}">${P.label}${side}</text>`;
+      html += '</g>';
+    });
+    html += '</svg>';
+    layer.innerHTML = html;
+  }
+
+  function fdPointerDown(e, layer) {
+    const zEl = e.target.closest ? e.target.closest('.fz') : null;
+    if (!zEl || !fdZones) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    const name = zEl.dataset.z;
+    const hEl = e.target.closest('[data-h]');
+    const h = hEl ? hEl.dataset.h : 'body';
+    const z = fdZones[name];
+    fdSelect(name);
+    if (!fdPlace && z.guess && !z.user) {
+      renderPins();
+      toast('얼굴을 자동으로 못 찾은 그림이에요. 위쪽 [자리 맞추기]를 켜고 동그라미를 부위 위에 먼저 올려 주세요');
+      return true;
+    }
+    const g0 = fdGeom(name, fdPlace);
+    const p0 = clientToNorm(e);
+    fdDrag = {
+      name, h, p0, moved: false, t0: fdT(name),
+      z0: { c: z.c.slice(), rx: z.rx, ry: z.ry, ang: z.ang || 0 },
+      g0, rel0: [p0[0] - g0.cx, p0[1] - g0.cy],
+    };
+    try { layer.setPointerCapture(e.pointerId); } catch (_) {}
+    renderPins();
+    syncFdPanel();
+    return true;
+  }
+
+  function fdPointerMove(e, layer) {
+    const d = fdDrag;
+    if (!d) return;
+    const p = clientToNorm(e);
+    const dxn = p[0] - d.p0[0], dyn = p[1] - d.p0[1];
+    if (!d.moved) {
+      if (Math.hypot(dxn, dyn) * Math.max(1, layer.clientWidth) * scale < 2.5) return;
+      d.moved = true;
+      fdPushUndo();
+    }
+    const rel = [p[0] - d.g0.cx, p[1] - d.g0.cy];
+    const ca = Math.cos(d.g0.ang), sa = Math.sin(d.g0.ang);
+    const lu = rel[0] * ca + rel[1] * sa, lv = -rel[0] * sa + rel[1] * ca;
+    const ratio = Math.hypot(rel[0], rel[1]) / Math.max(1e-6, Math.hypot(d.rel0[0], d.rel0[1]));
+    let da = Math.atan2(rel[1], rel[0]) - Math.atan2(d.rel0[1], d.rel0[0]);
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    if (fdPlace) {
+      const z = { c: d.z0.c.slice(), rx: d.z0.rx, ry: d.z0.ry, ang: d.z0.ang };
+      const soft = FD[d.name].kind === 'soft';
+      if (d.h === 'body') z.c = [d.z0.c[0] + dxn, d.z0.c[1] + dyn];
+      else if (d.h === 'w') z.rx = clamp(Math.abs(lu), 0.006, 0.45);
+      else if (d.h === 'h') z.ry = clamp(Math.abs(lv), 0.006, 0.45);
+      else if (d.h === 's') { z.rx = clamp(d.z0.rx * ratio, 0.006, 0.45); z.ry = clamp(d.z0.ry * ratio, 0.006, 0.45); }
+      else if (d.h === 'rot') z.ang = d.z0.ang + da;
+      if (soft) z.ry = z.rx;
+      cfg.fd.zones[d.name] = z;
+      fdZones[d.name] = Object.assign({}, z, { user: true });
+      renderPins();
+      syncFdPanel();
+      return;
+    }
+    const t = Object.assign({}, d.t0);
+    const c0 = Math.cos(d.z0.ang), s0 = Math.sin(d.z0.ang);
+    if (d.h === 'body') {
+      t.dx = d.t0.dx + dxn * c0 + dyn * s0;
+      t.dy = d.t0.dy - dxn * s0 + dyn * c0;
+    } else if (d.h === 'w') {
+      t.w = Math.abs(lu) / Math.max(1e-6, d.z0.rx) / (1 + t.s) - 1;
+    } else if (d.h === 'h') {
+      t.h = Math.abs(lv) / Math.max(1e-6, d.z0.ry) / (1 + t.s) - 1;
+    } else if (d.h === 's') {
+      t.s = (1 + d.t0.s) * ratio - 1;
+    } else if (d.h === 'rot') {
+      t.rot = d.t0.rot + da * 180 / Math.PI;
+    }
+    fdPutT(d.name, t);
+    fdMirrorTo(d.name);
+    renderPins();
+    syncFdPanel();
+    updateButtons();
+    syncOverlayVisibility();
+    requestPreview('fast');
+  }
+
+  function fdPointerUp() {
+    const d = fdDrag;
+    if (!d) return;
+    fdDrag = null;
+    if (d.moved) {
+      fdLastClick = null;
+      if (fdPlace) { fdZones = Object.assign({}, fdZones); if (fdHasOps()) requestPreview('preview'); }
+      else requestPreview('preview');
+      syncFdPanel();
+      return;
+    }
+    // 제자리 클릭 두 번 = 그 부위만 되돌리기
+    const now = Date.now();
+    if (fdLastClick && fdLastClick.name === d.name && now - fdLastClick.at < 420) {
+      fdLastClick = null;
+      if (fdPlace) {
+        if (cfg.fd.zones[d.name]) { fdPushUndo(); delete cfg.fd.zones[d.name]; fdZones = null; ensureZones(); }
+      } else if (!fdIsZero(cfg.fd.t[d.name])) {
+        fdPushUndo();
+        delete cfg.fd.t[d.name];
+        if (fdLink && FD[d.name].pair) delete cfg.fd.t[FD[d.name].pair];
+        fdAfterChange('preview');
+      }
+    } else {
+      fdLastClick = { name: d.name, at: now };
+    }
+  }
+
+  function ensureZones() {
+    if (!curPath || fdZones) return;
+    requestPreview('preview', false, false, true);
+  }
+
+  function setFdPlace(on) {
+    fdPlace = !!on && pinMode === 'face';
+    const layer = $('#deformPinLayer');
+    if (layer) layer.classList.toggle('fd-place', fdPlace);
+    renderPins();
+    syncFdPanel();
+    syncOverlayVisibility();
+    if (!fdPlace && fdHasOps()) requestPreview('preview');
+  }
+
+  function bindFace() {
+    $$('#dfFdGroupSeg button').forEach(b => {
+      b.onclick = () => {
+        fdGroup = b.dataset.g;
+        if (fdSel && FD[fdSel].g !== fdGroup) fdSel = null;
+        buildFdPanel();
+        renderPins();
+        ensureZones();
+      };
+    });
+    if ($('#dfFdLink')) {
+      $('#dfFdLink').onchange = e => { fdLink = !!e.target.checked; buildFdPanel(); renderPins(); };
+    }
+    $$('#dfFdSideSeg button').forEach(b => {
+      b.onclick = () => {
+        fdSide = b.dataset.s;
+        const rows = FD_GROUPS[fdGroup] || [];
+        const pr = rows.find(r => r.zs.length === 2);
+        if (pr) fdSel = fdSide === 'l' ? pr.zs[0] : pr.zs[1];
+        buildFdPanel();
+        renderPins();
+      };
+    });
+    if ($('#btnDfFdGo')) $('#btnDfFdGo').onclick = () => setPinMode(pinMode === 'face' ? 'none' : 'face');
+    if ($('#btnDfFdPlace')) $('#btnDfFdPlace').onclick = () => setFdPlace(!fdPlace);
+    if ($('#btnDfFdPlaceReset')) {
+      $('#btnDfFdPlaceReset').onclick = () => {
+        fdPushUndo();
+        cfg.fd.zones = {};
+        fdZones = null;
+        ensureZones();
+        syncFdPanel();
+        toast('부위 자리를 자동 인식으로 되돌렸어요');
+      };
+    }
+    if ($('#btnDfFdResetPart')) {
+      $('#btnDfFdResetPart').onclick = () => {
+        fdPushUndo();
+        (FD_GROUPS[fdGroup] || []).forEach(r => r.zs.forEach(n => { delete cfg.fd.t[n]; }));
+        fdAfterChange('preview');
+      };
+    }
+    if ($('#btnDfFdResetAll')) {
+      $('#btnDfFdResetAll').onclick = () => {
+        fdPushUndo();
+        cfg.fd.t = {};
+        fdAfterChange('preview');
+      };
+    }
+    buildFdPanel();
+  }
+
   function syncOverlayVisibility() {
     const ov = $('#deformImg');
     if (!ov) return;
-    const showOv = !holdOrig && !!previewUrl && hasActiveDeform();
+    // 자리 맞추기 중에는 원본을 보여 줌 (동그라미를 원래 부위 위에 올려야 하니까)
+    const showOv = !holdOrig && !!previewUrl && hasActiveDeform() && !(pinMode === 'face' && fdPlace);
     ov.classList.toggle('hidden', !showOv);
   }
 
@@ -303,17 +834,13 @@ window.DEFORM = (() => {
       }
     };
 
-    const clientToNorm = e => {
-      const r = baseIm.getBoundingClientRect();
-      const aspH = (natW > 0 && natH > 0) ? (natH / natW) : (r.height / Math.max(1, r.width));
-      const nx = Math.max(-0.1, Math.min(1.1, (e.clientX - r.left) / Math.max(1, r.width)));
-      const ny = Math.max(-0.1, Math.min(aspH * 1.1, ((e.clientY - r.top) / Math.max(1, r.height)) * aspH));
-      return [nx, ny];
-    };
-
     if (layer) {
       layer.onpointerdown = e => {
         if (e.button !== 0 || pinMode === 'none') return;
+        if (pinMode === 'face') {
+          if (!window.__spaceGrab) fdPointerDown(e, layer);
+          return;
+        }
         const dot = e.target.closest('.pin-dot');
         if (dot) {
           e.preventDefault();
@@ -332,6 +859,7 @@ window.DEFORM = (() => {
         }
       };
       layer.onpointermove = e => {
+        if (fdDrag) { fdPointerMove(e, layer); return; }
         if (!pinDrag) return;
         const pt = clientToNorm(e);
         if (pinDrag.kind === 'head') {
@@ -348,6 +876,7 @@ window.DEFORM = (() => {
         requestPreview('fast');
       };
       const endPin = () => {
+        if (fdDrag) { fdPointerUp(); return; }
         if (!pinDrag) return;
         pinDrag = null;
         updateButtons();
@@ -365,7 +894,7 @@ window.DEFORM = (() => {
 
     box.oncontextmenu = e => e.preventDefault();
     box.onpointerdown = e => {
-      if (!curPath || e.target.closest('.zoom-bar, .pin-dot')) return;
+      if (!curPath || e.target.closest('.zoom-bar, .pin-dot') || (e.target.closest('.fz') && !window.__spaceGrab && e.button === 0)) return;
       if ((window.__spaceGrab && e.button === 0) || e.button === 1 || e.button === 2 || (e.button === 0 && pinMode !== 'head' && !zoomIsFit(scale))) {
         e.preventDefault();
         panDrag = { x: e.clientX, y: e.clientY, tx, ty };
@@ -388,6 +917,7 @@ window.DEFORM = (() => {
     const inner = $('#deformInner');
     if (inner) inner.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
     if ($('#dfZPct')) $('#dfZPct').textContent = zoomPctText($('#deformInner'), scale);
+    if (pinMode === 'face' && !fdDrag && scale !== _fdDrawnScale) { _fdDrawnScale = scale; renderPins(); }
   }
 
   function zoomAt(nextScale, clientX = null, clientY = null) {
@@ -414,7 +944,9 @@ window.DEFORM = (() => {
 
   function resetSliders(triggerPreview = true) {
     const keepFill = cfg.fill_mode;
-    cfg = Object.assign({}, DEFAULTS, { fill_mode: keepFill });
+    const keepZones = (cfg.fd && cfg.fd.zones) || {};      // 직접 맞춘 부위 자리는 수치를 되돌려도 남김
+    cfg = Object.assign({}, DEFAULTS, { fill_mode: keepFill, fd: fdFresh(keepZones) });
+    fdUndo = [];
     previewUrl = '';
     syncUIFromCfg();
     syncOverlayVisibility();
@@ -436,11 +968,13 @@ window.DEFORM = (() => {
       return;
     }
     natW = 0; natH = 0;
+    const prevBase = baseUrl;
     if (window.BRUSH && window.BRUSH.hasLoadedPath && window.BRUSH.hasLoadedPath(curPath) && window.BRUSH.isDirty()) {
       baseUrl = window.BRUSH.getDataUrl();
     } else {
       baseUrl = await api('raw_url', curPath, 1600);
     }
+    if (baseUrl !== prevBase) fdZones = null;                // 그림이 바뀌었으면 부위 자리도 다시 찾음
     if ($('#deformBaseImg')) $('#deformBaseImg').src = baseUrl;
     if (!hasActiveDeform()) {
       previewUrl = '';
@@ -452,6 +986,7 @@ window.DEFORM = (() => {
     if (!keepTransform) fit();
     else applyTransform();
     updateButtons();
+    if (active) ensureZones();
   }
 
   async function loadImage(path, keepTransform = false) {
@@ -462,6 +997,8 @@ window.DEFORM = (() => {
     shUnsure = false;
     holdOrig = false;
     natW = 0; natH = 0;
+    if (cfg.fd) cfg.fd.zones = {};
+    fdZones = null; fdAuto = false; fdSel = null; fdDrag = null;
     resetSliders(false);
     if (!path) {
       baseUrl = '';
@@ -473,9 +1010,9 @@ window.DEFORM = (() => {
     await refreshBaseFromStudio(keepTransform);
   }
 
-  async function requestPreview(quality = 'preview', previewNaiBg = false, wantPins = false) {
+  async function requestPreview(quality = 'preview', previewNaiBg = false, wantPins = false, wantZones = false) {
     if (!curPath) return;
-    if (!hasActiveDeform() && !wantPins) {
+    if (!hasActiveDeform() && !wantPins && !wantZones) {
       previewUrl = '';
       syncOverlayVisibility();
       if ($('#dfWidenWarn')) $('#dfWidenWarn').classList.add('hidden');
@@ -487,14 +1024,16 @@ window.DEFORM = (() => {
       if (_queuedQuality !== 'preview' || quality === 'preview') {
         _queuedQuality = quality;
       }
+      if (wantZones) _queuedZones = true;
       return;
     }
 
     _busy = true;
     const tok = ++_reqToken;
-    const showSpin = previewNaiBg || (quality === 'preview' && !autoHeadC && (cfg.head_amt > 0.001 || cfg.widen_amt > 0.001 || cfg.erase));
+    const findingFace = wantZones && !fdZones && pinMode === 'face';
+    const showSpin = previewNaiBg || findingFace || (quality === 'preview' && !autoHeadC && (cfg.head_amt > 0.001 || cfg.widen_amt > 0.001 || cfg.erase));
     if (showSpin) {
-      $('#naiSpinTxt').textContent = previewNaiBg ? 'NAI 빈 배경 인페인팅 미리보기 중…' : '얼굴 · 캐릭터 영역 분석 중…';
+      $('#naiSpinTxt').textContent = previewNaiBg ? 'NAI 빈 배경 인페인팅 미리보기 중…' : (findingFace ? '얼굴 부위 찾는 중…' : '얼굴 · 캐릭터 영역 분석 중…');
       $('#naiSpin').classList.add('show');
     }
 
@@ -503,10 +1042,18 @@ window.DEFORM = (() => {
       const sendCfg = Object.assign({}, cfg, {
         nai_model: ($('#naiModel') && $('#naiModel').value) || 'nai-diffusion-4-5-full',
         preview_nai_bg: !!previewNaiBg,
-        want_pins: !!wantPins || pinMode !== 'none',
+        want_pins: !!wantPins || pinMode === 'head' || pinMode === 'sh',
       });
       const r = await api('studio_deform_run', curPath, sendCfg, quality, brushDirty ? window.BRUSH.getDataUrl() : null);
-      if (tok !== _reqToken && !wantPins) return;
+      if (r && r.ok && r.fd_zones && !fdDrag) {
+        // 부위 자리: 직접 맞춘 것은 화면 쪽 값이 항상 최신
+        const zs = Object.assign({}, r.fd_zones);
+        Object.keys(cfg.fd.zones).forEach(n => { zs[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
+        fdZones = zs;
+        fdAuto = !!r.fd_auto;
+        syncFdPanel();
+      }
+      if (tok !== _reqToken && !wantPins && !wantZones) return;
       if (!r || r.stale) return;
       if (!r.ok) {
         if (previewNaiBg) toast(r.why || '미리보기 실패', 'bad');
@@ -549,10 +1096,12 @@ window.DEFORM = (() => {
     } finally {
       if (showSpin) $('#naiSpin').classList.remove('show');
       _busy = false;
-      if (_queuedQuality) {
-        const nxt = _queuedQuality;
+      if (_queuedQuality || _queuedZones) {
+        const nxt = _queuedQuality || 'preview';
+        const wz = _queuedZones;
         _queuedQuality = null;
-        requestPreview(nxt);
+        _queuedZones = false;
+        requestPreview(nxt, false, false, wz);
       }
     }
   }
@@ -564,9 +1113,12 @@ window.DEFORM = (() => {
     const sendCfg = Object.assign({}, cfg, {
       nai_model: ($('#naiModel') && $('#naiModel').value) || 'nai-diffusion-4-5-full',
     });
-    $('#naiSpinTxt').textContent = cfg.fill_mode === 'nai' && (cfg.head_amt > 0.001 || cfg.widen_amt > 0.001)
-      ? '원본 해상도 체형 변형 + NAI 빈 배경 메우기 중…'
-      : '원본 해상도에 체형·얼굴 변형 및 AI 배경 메우기 적용 중…';
+    const needsFill = cfg.fill_mode !== 'none' && (cfg.head_amt > 0.001 || cfg.widen_amt > 0.001 || cfg.widen_l > 0.001 || cfg.widen_r > 0.001 || cfg.neck_amt > 0.001 || cfg.erase);
+    $('#naiSpinTxt').textContent = !needsFill
+      ? '원본 해상도에 체형·얼굴 변형 적용 중…'
+      : (cfg.fill_mode === 'nai'
+        ? '원본 해상도 체형 변형 + NAI 빈 배경 메우기 중…'
+        : '원본 해상도에 체형·얼굴 변형 및 AI 배경 메우기 적용 중…');
     $('#naiSpin').classList.add('show');
     try {
       const r = await api('studio_deform_run', curPath, sendCfg, 'bake', brushDirty ? window.BRUSH.getDataUrl() : null);
@@ -575,11 +1127,20 @@ window.DEFORM = (() => {
         return false;
       }
       await window.BRUSH.applyExternalImageUrl(r.url, notify ? '체형·얼굴 변형을 캔버스에 반영했어요 (Ctrl+Z로 취소 가능)' : '');
+      // 직접 맞춘 부위 자리는 방금 옮긴 만큼 따라가게 해서 이어서 만질 수 있게
+      const nextZones = {};
+      Object.keys(cfg.fd.zones).forEach(n => {
+        const g = fdGeom(n, false);
+        nextZones[n] = g ? { c: [g.cx, g.cy], rx: g.rx, ry: g.ry, ang: g.ang } : cfg.fd.zones[n];
+      });
+      cfg.fd.zones = nextZones;
+      fdZones = null;
       resetSliders(false);
       baseUrl = window.BRUSH.getDataUrl();
       if ($('#deformBaseImg')) $('#deformBaseImg').src = baseUrl;
       if ($('#deformImg')) { $('#deformImg').removeAttribute('src'); $('#deformImg').classList.add('hidden'); }
       updateButtons();
+      if (active) ensureZones();
       return true;
     } finally {
       $('#naiSpin').classList.remove('show');
@@ -611,14 +1172,26 @@ window.DEFORM = (() => {
     active = !!on;
     updateButtons();
     renderPins();
+    if (active) ensureZones();
   }
 
   function onKeyDown(e) {
     if (!active) return false;
     if (e.code === 'KeyP' || e.code === 'Backslash') { e.preventDefault(); setHoldOrig(true); return true; }
+    if (e.code === 'Escape' && pinMode === 'face') {
+      if (fdPlace) { setFdPlace(false); return true; }
+      if (fdSel) { fdSel = null; renderPins(); return true; }
+    }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
       e.preventDefault();
-      if (hasActiveDeform()) {
+      if (fdUndo.length) {
+        // 얼굴 만지기는 한 단계씩 되돌림
+        cfg.fd = JSON.parse(fdUndo.pop());
+        Object.keys(cfg.fd.zones).forEach(n => { if (fdZones) fdZones[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
+        if (fdZones && Object.keys(fdZones).some(n => fdZones[n].user && !cfg.fd.zones[n])) { fdZones = null; ensureZones(); }
+        fdAfterChange('preview');
+        if (!hasActiveDeform()) { previewUrl = ''; syncOverlayVisibility(); }
+      } else if (hasActiveDeform()) {
         resetSliders(true);
         toast('조절 중이던 변형 슬라이더를 되돌렸어요');
       } else if (window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty()) {

@@ -1086,6 +1086,44 @@ details.sec[open] > .sec-h .chev { transform: rotate(0deg); }
 }
 .btn-pin-on { background: var(--accent) !important; color: #fff !important; box-shadow: none !important; }
 
+/* 한장 편집 > 체형·얼굴 > 얼굴 만지기: 부위 영역(동그라미)과 손잡이. 핀과 같은 흰 테두리 + 강조색 */
+.pin-layer .fd-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.fz { cursor: grab; }
+.fz:active { cursor: grabbing; }
+.fz-hit { fill: transparent; stroke: none; pointer-events: all; }
+.fz-sh, .fz-line, .fz-ring, .fz-ring-sh, .fz-stalk { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fz-sh, .fz-ring-sh { stroke: rgba(0, 0, 0, 0.38); stroke-width: calc(3px * var(--k, 1)); }
+.fz-line { stroke: rgba(255, 255, 255, 0.82); stroke-width: calc(1.2px * var(--k, 1)); }
+.fz:hover .fz-line { stroke: #fff; stroke-width: calc(1.8px * var(--k, 1)); }
+.fz.on .fz-line { stroke: #fff; stroke-width: calc(1.6px * var(--k, 1)); }
+.fz.pair .fz-line { stroke: var(--accent); stroke-dasharray: calc(5px * var(--k, 1)) calc(4px * var(--k, 1)); stroke-width: calc(1.6px * var(--k, 1)); }
+.fz.sel .fz-line { stroke: var(--accent); stroke-width: calc(2px * var(--k, 1)); }
+.fz-ring, .fz-ring-sh { opacity: 0; }
+.fz-ring { stroke: rgba(255, 255, 255, 0.85); stroke-width: calc(1.2px * var(--k, 1)); stroke-dasharray: calc(3px * var(--k, 1)) calc(4px * var(--k, 1)); }
+.fz.soft:hover .fz-ring, .fz.soft.sel .fz-ring, .fz.soft:hover .fz-ring-sh, .fz.soft.sel .fz-ring-sh { opacity: 1; }
+.fz.soft.sel .fz-ring { stroke: var(--accent); }
+.fz-dot { fill: #fff; stroke: rgba(0, 0, 0, 0.5); stroke-width: calc(1px * var(--k, 1)); vector-effect: non-scaling-stroke; pointer-events: none; }
+.fz.soft.on .fz-dot, .fz.soft.pair .fz-dot { fill: #fff; stroke: var(--accent); stroke-width: calc(2px * var(--k, 1)); }
+.fz.soft.sel .fz-dot { fill: var(--accent); stroke: #fff; stroke-width: calc(2px * var(--k, 1)); }
+.fz-stalk { stroke: var(--accent); stroke-width: calc(1.2px * var(--k, 1)); }
+.fz-h { fill: #fff; stroke: var(--accent); stroke-width: calc(1.6px * var(--k, 1)); vector-effect: non-scaling-stroke; pointer-events: all; cursor: nwse-resize; }
+.fz-h[data-h="w"] { cursor: ew-resize; }
+.fz-h[data-h="h"] { cursor: ns-resize; }
+.fz-h.rot { cursor: crosshair; fill: var(--accent); stroke: #fff; }
+.fz-lbl {
+  display: none; fill: #fff; stroke: rgba(20, 20, 24, 0.78); paint-order: stroke; stroke-linejoin: round;
+  font-weight: 600; text-anchor: middle; pointer-events: none;
+}
+.fz:hover .fz-lbl, .fz.sel .fz-lbl { display: block; }
+.fz.guess .fz-line { stroke-dasharray: calc(4px * var(--k, 1)); opacity: 0.75; }
+.fz.guess .fz-dot { opacity: 0.6; }
+.pin-layer.fd-place .fz-line { stroke: #FF9500; stroke-dasharray: calc(5px * var(--k, 1)) calc(3px * var(--k, 1)); }
+.pin-layer.fd-place .fz.sel .fz-line { stroke: #FF9500; stroke-width: calc(2px * var(--k, 1)); stroke-dasharray: none; }
+.pin-layer.fd-place .fz-h, .pin-layer.fd-place .fz-stalk { stroke: #FF9500; }
+.pin-layer.fd-place .fz-h.rot { fill: #FF9500; stroke: #fff; }
+.pin-layer.fd-place .fz.soft .fz-ring, .pin-layer.fd-place .fz.soft .fz-ring-sh { opacity: 1; }
+.pin-layer.fd-place .fz.soft .fz-ring { stroke: #FF9500; }
+
 /* Apple Photos Crop Frame + Corner Resize Handles */
 .crop-box-wrap { position: relative; display: inline-block; line-height: 0; box-shadow: 0 3px 18px rgba(0, 0, 0, 0.24); border-radius: 3px; overflow: hidden; }
 .crop-box-wrap img { display: block; max-width: 100%; max-height: 100%; pointer-events: none; }

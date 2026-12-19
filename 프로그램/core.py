@@ -633,9 +633,13 @@ class Engine:
             # (NAI API 빈 배경 메우기 모드일 때는 각 변형의 빈자리만 NAI infill 로 채우므로 LaMa 배경판은 생략)
             _plate_on = False
             use_nai_bg = (bg_fill_mode == 'nai')
+            no_fill = (bg_fill_mode == 'none')          # 메우지 않음: 배경째 당김 (배경판·AI 메우기 생략)
+            if head_available():
+                import head as _hd0
+                _hd0.set_fill(not no_fill)
             try:
                 import touch as _tc
-                if (not use_nai_bg) and isinstance(L, np.ndarray) and head_available() and (do_head or do_widen or do_neck or _tc.has_ops(pi)):
+                if (not use_nai_bg) and (not no_fill) and isinstance(L, np.ndarray) and head_available() and (do_head or do_widen or do_neck or _tc.has_ops(pi)):
                     import head as _hd
                     rgbp = np.asarray(im0.convert('RGB'), np.float32) / 255.0
                     alp = al if al is not None else _hd.segment((rgbp * 255 + 0.5).astype(np.uint8))
@@ -697,6 +701,9 @@ class Engine:
             if _plate_on:
                 import head as _hd
                 _hd.set_plate(None)
+            if no_fill and head_available():
+                import head as _hd0
+                _hd0.set_fill(True)
             if do_bg:
                 # 배경 흐림(인물 모드): 지금 그림에서 인물을 오려서 배경만 흐리게
                 import head as _hd, depth
