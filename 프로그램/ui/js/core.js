@@ -1108,15 +1108,49 @@ function updateGpuBadge(dev) {
 }
 
 $('#winMin').onclick = () => api('win_min');
-$('#winMax').onclick = () => api('win_max');
 $('#winClose').onclick = () => api('win_close');
+
+/* 창 끌기 · 최대화
+   pywebview 기본 끌기(.pywebview-drag-region)는 쓰지 않아요. 기본 끌기는 위 줄의 탭·버튼을 누르다가
+   손이 조금만 움직여도 창이 따라 움직이고, 최대화한 창도 그대로 밀려났어요(2.7.7).
+   - 최대화한 동안에는 창을 끌 수 없음 (위 줄 빈 곳 더블클릭 또는 초록 버튼으로 복원)
+   - 탭·버튼·입력 위에서는 끌기가 시작되지 않음
+   - 빈 곳에서도 5px 넘게 움직여야 끌기 시작 (클릭하다 생기는 흔들림 무시) */
+APP.winMax = false;
+async function toggleWinMax() {
+  const r = await api('win_max');
+  APP.winMax = !!r;
+  document.body.classList.toggle('win-max', APP.winMax);
+}
+$('#winMax').onclick = toggleWinMax;
 ['#mainTopbar', '#sbTopDrag'].forEach(sel => {
   const bar = $(sel);
   if (!bar) return;
+  const inert = e => !!e.target.closest('button, nav, input, select, textarea, a, label, .seg');
+  let drag = null;
+  const stop = () => { drag = null; };
   bar.ondblclick = e => {
-    if (e.target.closest('button, nav, input, select')) return;
-    api('win_max');
+    if (inert(e)) return;
+    stop();
+    toggleWinMax();
   };
+  bar.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || APP.winMax || inert(e)) return;
+    drag = { id: e.pointerId, cx: e.clientX, cy: e.clientY, sx: e.screenX, sy: e.screenY, on: false };
+    try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!(e.buttons & 1) || APP.winMax) { stop(); return; }      // 버튼을 뗀 걸 놓쳤으면 바로 멈춤
+    if (!drag.on && Math.hypot(e.screenX - drag.sx, e.screenY - drag.sy) < 5) return;
+    drag.on = true;
+    const pw = window.pywebview;
+    if (pw && typeof pw._jsApiCallback === 'function') {
+      try { pw._jsApiCallback('pywebviewMoveWindow', [e.screenX - drag.cx, e.screenY - drag.cy], 'move'); } catch (_) {}
+    }
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => bar.addEventListener(t, stop));
+  window.addEventListener('blur', stop);
 });
 window.addEventListener('blur', () => document.body.classList.add('win-blurred'));
 window.addEventListener('focus', () => document.body.classList.remove('win-blurred'));

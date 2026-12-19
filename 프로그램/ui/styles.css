@@ -1075,6 +1075,7 @@ details.sec[open] > .sec-h .chev { transform: rotate(0deg); }
 }
 .pin-dot:active { cursor: grabbing; transform: translate(-50%, -50%) scale(1.14); }
 .pin-dot.head { background: #28CD41; }
+.pin-dot.crown { background: #AF52DE; }
 .pin-dot.sh-l { background: #007AFF; }
 .pin-dot.sh-r { background: #FF9500; }
 .pin-dot.unsure { opacity: 0.78; border-style: dashed; }

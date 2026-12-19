@@ -884,14 +884,16 @@ ANCHOR_V = 0.3
 MAX_HEAD, MAX_NECK, MAX_WIDEN = 0.15, 0.25, 0.15   # 슬라이더 안전 범위 (예전 프리셋 값도 여기서 잘림)
 
 
-def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, fill_fn=None, range_scale=1.8, crown_force=False, crown_thin_ok=False):
+def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, fill_fn=None, range_scale=1.8, crown_force=False, crown_thin_ok=False, crown_pt=None):
     """얼굴 중심(또는 직접 지정한 머리 핀 center_fix) 기준 오므리기 + 정수리 누르기.
     center_fix: [nx, ny] (이미지 가로 너비 기준 비율 좌표). 지정하면 얼굴 인식 실패 컷이나 치우친 머리도 원하는 중심으로 축소.
     range_scale: 1.0(기본 좁은 범위) ~ 3.0(포토샵 큰 브러쉬처럼 머리·목·어깨 경계까지 넓고 부드럽게 축소).
-    fill_fn: 빈 배경을 채울 외부 함수(NAI API 등). None이면 로컬 LaMa."""
-    if (L is None and not center_fix) or amount <= 0.001:
+    fill_fn: 빈 배경을 채울 외부 함수(NAI API 등). None이면 로컬 LaMa.
+    crown_pt: [nx, ny] 정수리 핀(직접 찍은 누를 자리). 지정하면 자동 정수리 누르기 대신 그 점을 머리 중심 쪽으로 눌러요.
+              머리 위가 화면에 잘린 그림이어도 건너뛰지 않아요(위 테두리는 붙잡아 두고 그 사이를 늘림)."""
+    if (L is None and not center_fix) or (amount <= 0.001 and not (crown_pt and crown > 0.001)):
         return rgb, None
-    amount = min(float(amount), MAX_HEAD)   # 이 이상은 어떤 그림에서도 비율이 무너져요
+    amount = min(max(float(amount), 0.0), MAX_HEAD)   # 이 이상은 어떤 그림에서도 비율이 무너져요
     rs = float(np.clip(range_scale if range_scale is not None else 1.8, 0.8, 3.5))
     h, w = rgb.shape[:2]
     if L is not None:
@@ -1006,66 +1008,135 @@ def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, f
     #    가닥 때문에 '잘린 머리'로 쳐서 정수리 누르기가 아예 안 먹던 그림들.
     #  - crown_force: 사용자가 '잘린 머리도 누르기'를 켰을 때. 정말 잘린 머리는 잘린 끝이 일자로 드러날 수 있어요.
     crown_skipped = False
+    crown_limited = False
     top_free = False
+    crown_auto = chin + cu * rt + v1 * up                 # 자동으로 본 정수리 자리(정수리 핀의 처음 위치)
+    crown_auto = (float(np.clip(crown_auto[0], 0.03 * w, 0.97 * w)), float(np.clip(crown_auto[1], 0.03 * w, h - 0.03 * w)))
+    pin = None
+    if crown > 0.001 and crown_pt:
+        # (2.7.7) 정수리 핀: 사용자가 찍은 점을 머리 중심 쪽으로 눌러요. 큰 유동화 붓으로 한 번 미는 것과 같은 모양.
+        pc = np.array([float(crown_pt[0]) * w, float(crown_pt[1]) * w], np.float32)
+        dvec = fc_px - pc
+        dn = float(np.linalg.norm(dvec))
+        dirv = (dvec / dn) if dn > 0.15 * fh else (-up)
+        A = float(np.clip(crown, 0, 0.45)) * 0.5 * fh
+        if dn > 0.15 * fh:
+            A = min(A, 0.6 * dn)
+        pin = dict(c=pc + 0.5 * A * dirv, d=dirv, A=A, ra=0.75 * fh, rc=1.3 * fh)
     cut_n = float(((alpha[0:2] > 0.5) & ((1 - t[0:2]) > 0.05)).sum()) if alpha is not None else 0.0
     if crown > 0.001 and cut_n > 0.02 * fh:
         can = bool(fill) and available() and not _nofill()
         if can and (crown_force or (crown_thin_ok and cut_n < 0.6 * fh)):
             top_free = True
-        else:
+        elif pin is None:
             crown = 0.0
             crown_skipped = True
-    if crown > 0.001:
+    if crown > 0.001 and pin is None:
         # 정수리 누르기: 이마선 위 머리카락(뜬 머리)을 아래로 더 눌러요. 머리숱이 높이 솟을수록 더 많이.
         tall = float(np.clip((v1 - fh) / (0.35 * fh), 0.5, 1.6))
         tp = float(np.clip(crown * tall, 0, 0.45))
         d0 = (fh - cv) * k                          # 결과 그림에서 이마선 높이(가운데 기준)
         ramp = _ss((dv - d0) / (0.15 * fh))
         sv = sv + np.maximum(dv - d0, 0) * tp * ramp * (1 - t) * g
-    px = chin[0] + (su + cu) * rt[0] + (sv + cv) * up[0]
-    py = chin[1] + (su + cu) * rt[1] + (sv + cv) * up[1]
+    px0 = chin[0] + (su + cu) * rt[0] + (sv + cv) * up[0]
+    py0 = chin[1] + (su + cu) * rt[1] + (sv + cv) * up[1]
+    pin_b = None
+    if pin is not None:
+        ex = px0 - pin['c'][0]; ey = py0 - pin['c'][1]
+        al_ = ex * pin['d'][0] + ey * pin['d'][1]
+        ac_ = -ex * pin['d'][1] + ey * pin['d'][0]
+        pin_b = np.clip(1.0 - (al_ / pin['ra']) ** 2 - (ac_ / pin['rc']) ** 2, 0, 1) ** 2
+        if L is not None:
+            # 눈썹 아래(눈·코·입)는 눌리지 않게: 누른 만큼은 이마와 머리카락에서만 줄어들어요 (자동 정수리 누르기와 같은 원칙)
+            v_src = (px0 - chin[0]) * up[0] + (py0 - chin[1]) * up[1]
+            pin_b = pin_b * _ss((v_src - 0.70 * fh) / (0.22 * fh))
+
+    def pressed(sc):
+        # 결과 위치 → 원래 위치. 누른 만큼 '누르는 방향의 반대쪽'에서 그림을 가져와요.
+        if pin_b is None or sc <= 0:
+            return px0, py0
+        s = pin_b * (pin['A'] * sc)
+        return px0 - s * pin['d'][0], py0 - s * pin['d'][1]
+
+    def too_steep(pxf, pyf):
+        # 누른 자리 뒤쪽(테두리와의 사이)이 2배 넘게 늘어나면 줄무늬가 돼요. 그만큼 누르는 양을 낮춤.
+        if pin_b is None:
+            return 1.0
+        st = 2
+        sd = ((xx - pxf) * pin['d'][0] + (yy - pyf) * pin['d'][1])[::st, ::st]
+        gy, gx = np.gradient(sd)
+        gd = (gx * pin['d'][0] + gy * pin['d'][1]) / st
+        sel = pin_b[::st, ::st] > 0.02
+        if sel.sum() < 16:
+            return 1.0
+        g = float(np.percentile(gd[sel], 99.5))          # 늘어남 (0.5 = 2배)
+        gn = -float(np.percentile(gd[sel], 0.5))         # 눌림 (1.2 = 2.2배)
+        return min(1.0, 0.5 / max(g, 1e-6), 1.2 / max(gn, 1e-6))
+
     # 화면 가장자리는 움직이지 않게(밖에서 끌어올 그림이 없으니 번짐 방지)
     edge = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
     f = np.clip(edge / max(4.0, 0.3 * fh), 0, 1); f = f * f * (3 - 2 * f)
+    info = dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), amount=round(1 - k, 3),
+                crown_skipped=crown_skipped, crown_px=crown_auto)
     if fill and alpha is not None and available() and not _nofill():
         # 화면 밖에서 끌어오는 곳은 '빈 곳'이 되고 AI 가 배경으로 채워요.
         # 다만 머리카락이 화면 테두리에 걸려 잘린 쪽은 그 테두리를 고정 (안 그러면 잘린 머리 끝이 일자로 드러남)
         inf = (1 - t) > 0.05
+        if pin_b is not None:
+            inf = inf | (pin_b > 0.05)
         mg = max(4.0, 0.3 * fh)
-        ff = np.ones((h, w), np.float32)
-        ffy = np.ones((h, w), np.float32)
-        lay_a = alpha
-        for side, sl, dist_ in (('top', (slice(0, 2), slice(None)), yy), ('bottom', (slice(h - 2, h), slice(None)), h - 1 - yy),
-                                ('left', (slice(None), slice(0, 2)), xx), ('right', (slice(None), slice(w - 2, w)), w - 1 - xx)):
-            if ((alpha[sl] > 0.5) & inf[sl]).sum() > 0.02 * fh:
-                if side == 'top' and top_free:
-                    continue                        # 잘린 머리도 누르기: 위 테두리를 붙잡지 않음
-                if side == 'top':
-                    dmax = float(np.percentile(np.maximum(yy - py, 0)[: max(2, h // 2)], 99.5))
-                    mgt = max(mg, 2.2 * dmax, 0.9 * float(top[1]))
-                    fs = np.clip(dist_ / mgt, 0, 1)
-                    ffy = np.minimum(ffy, fs * fs * (3 - 2 * fs))
-                    continue
-                fs = np.clip(dist_ / mg, 0, 1)
-                ff = np.minimum(ff, fs * fs * (3 - 2 * fs))
-        px = xx + (px - xx) * ff
-        py = yy + (py - yy) * ff * ffy
-        # 캐릭터만 오므리고 배경은 그대로. 머리 둘레에 드러난 좁은 띠만 AI(LaMa/NAI)로 메움
-        wm = (1 - t).astype(np.float32)
-        # 인물에 붙은 문틀·소품은 '안 움직이게'
-        if L is not None:
-            gate = _gate_from(alpha, person_only(alpha, L, fh), fh)
+        gate = _gate_from(alpha, person_only(alpha, L, fh), fh) if L is not None else None   # 인물에 붙은 문틀·소품은 '안 움직이게'
+
+        def edged(px, py):
+            ff = np.ones((h, w), np.float32)
+            ffy = np.ones((h, w), np.float32)
+            for side, sl, dist_ in (('top', (slice(0, 2), slice(None)), yy), ('bottom', (slice(h - 2, h), slice(None)), h - 1 - yy),
+                                    ('left', (slice(None), slice(0, 2)), xx), ('right', (slice(None), slice(w - 2, w)), w - 1 - xx)):
+                if ((alpha[sl] > 0.5) & inf[sl]).sum() > 0.02 * fh:
+                    if side == 'top' and top_free:
+                        continue                        # 잘린 머리도 누르기: 위 테두리를 붙잡지 않음
+                    if side == 'top':
+                        dmax = float(np.percentile(np.maximum(yy - py, 0)[: max(2, h // 2)], 99.5))
+                        mgt = max(mg, 2.2 * dmax, 0.9 * float(top[1]))
+                        if pin is not None:
+                            # 정수리 핀: 핀 자리에서는 누르는 힘이 살아 있게 (테두리~핀 사이만 늘림)
+                            mgt = max(mg, 2.2 * dmax, min(mgt, 0.9 * float(pin['c'][1])))
+                        fs = np.clip(dist_ / mgt, 0, 1)
+                        ffy = np.minimum(ffy, fs * fs * (3 - 2 * fs))
+                        continue
+                    fs = np.clip(dist_ / mg, 0, 1)
+                    ff = np.minimum(ff, fs * fs * (3 - 2 * fs))
+            px = xx + (px - xx) * ff
+            py = yy + (py - yy) * ff * ffy
             if gate is not None:
                 px = xx + (px - xx) * gate
                 py = yy + (py - yy) * gate
+            return px, py
+
+        px, py = edged(*pressed(1.0))
+        sc = too_steep(px, py)
+        if sc < 0.999:
+            crown_limited = True
+            px, py = edged(*pressed(sc * 0.95))
+        # 캐릭터만 오므리고 배경은 그대로. 머리 둘레에 드러난 좁은 띠만 AI(LaMa/NAI)로 메움
+        wm = (1 - t).astype(np.float32)
         out = _composite(rgb.astype(np.float32), alpha, px.astype(np.float32), py.astype(np.float32), wm, fh,
-                         tiled=(fill_fn is None), layer_alpha=lay_a, fill_fn=fill_fn)
-        return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), amount=round(1 - k, 3), fill=True, crown_skipped=crown_skipped, cut=cut_n / max(fh, 1.0))
+                         tiled=(fill_fn is None), layer_alpha=alpha, fill_fn=fill_fn)
+        info.update(fill=True, cut=cut_n / max(fh, 1.0), crown_limited=crown_limited)
+        return np.clip(out, 0, 1), info
+    px, py = pressed(1.0)
     px = xx + (px - xx) * f
     py = yy + (py - yy) * f
+    sc = too_steep(px, py)
+    if sc < 0.999:
+        crown_limited = True
+        px, py = pressed(sc * 0.95)
+        px = xx + (px - xx) * f
+        py = yy + (py - yy) * f
     out = cv2.remap(rgb.astype(np.float32), px.astype(np.float32), py.astype(np.float32),
                     cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), a=float(a), b=float(b_up), amount=round(1 - k, 3), crown_skipped=crown_skipped)
+    info.update(a=float(a), b=float(b_up), crown_limited=crown_limited)
+    return np.clip(out, 0, 1), info
 
 
 def _straight_edges(a_top, i, j, w):

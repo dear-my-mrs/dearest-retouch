@@ -11,9 +11,10 @@ window.DEFORM = (() => {
   let scale = 1, tx = 0, ty = 0;
   let panDrag = null;
 
-  let pinMode = 'none';       // 'none' | 'face' | 'head' | 'sh'
+  let pinMode = 'none';       // 'none' | 'face' | 'head' | 'crown' | 'sh'
   let pinDrag = null;         // { kind: 'head'|'sh', idx: 0|1 }
   let autoHeadC = null;       // [nx, ny]
+  let autoCrown = null;       // [nx, ny] 서버가 본 정수리 자리(정수리 핀의 처음 위치)
   let autoSh = null;          // [[lx, ly], [rx, ry]]
   let shUnsure = false;
   let natW = 0, natH = 0;
@@ -30,6 +31,7 @@ window.DEFORM = (() => {
     head_range: 1.8,
     head_top: 0.05,
     head_c: null,
+    head_top_c: null,         // 정수리 핀: 직접 찍은 누를 자리 [nx, ny] (없으면 자동)
     widen_amt: 0,
     widen_split: false,
     widen_l: 0,
@@ -51,12 +53,14 @@ window.DEFORM = (() => {
   };
 
   let cfg = Object.assign({}, DEFAULTS, { fd: { t: {}, zones: {} } });
+  let crownLimited = false;   // 서버가 알려 줌: 핀이 테두리에 가까워 누르는 양을 낮췄음
   let crownSkipped = false;   // 서버가 알려 줌: 머리 위가 잘려서 정수리 누르기가 적용되지 않았음
   let fdMiss = [];            // 서버가 알려 줌: 옮기려 했지만 눈동자를 오려 내지 못한 쪽
 
   function hasActiveDeform() {
     if (cfg.erase) return true;
     if (cfg.head_amt > 0.001) return true;
+    if (cfg.head_top_c && cfg.head_top > 0.001) return true;   // 정수리 핀은 머리 작게 없이도 눌러요
     const wl = cfg.widen_split ? cfg.widen_l : cfg.widen_amt;
     const wr = cfg.widen_split ? cfg.widen_r : cfg.widen_amt;
     if (Math.max(wl, wr) > 0.001) return true;
@@ -90,7 +94,7 @@ window.DEFORM = (() => {
     setRng('#dfHeadAmt', '#vDfHeadAmt', cfg.head_amt, Math.round(cfg.head_amt * 1000) / 10 + '%');
     setRng('#dfHeadRange', '#vDfHeadRange', cfg.head_range, Math.round(cfg.head_range * 100) + '%');
     setRng('#dfHeadTop', '#vDfHeadTop', cfg.head_top, Math.round(cfg.head_top * 100) + '%');
-    if ($('#dfHeadSub')) $('#dfHeadSub').classList.toggle('hidden', cfg.head_amt <= 0.001 && !cfg.head_c);
+    if ($('#dfHeadSub')) $('#dfHeadSub').classList.toggle('hidden', cfg.head_amt <= 0.001 && !cfg.head_c && !cfg.head_top_c);
     syncCrownNote();
 
     setRng('#dfWidenAmt', '#vDfWidenAmt', cfg.widen_amt, Math.round(cfg.widen_amt * 1000) / 10 + '%');
@@ -121,37 +125,50 @@ window.DEFORM = (() => {
     renderPins();
   }
 
-  /* 정수리 누르기가 적용되지 않는 그림(머리 위가 화면에 잘림)이면 그 사실과, 그래도 누르는 스위치를 보여 줌 */
+  /* 정수리 누르기: 누를 자리를 직접 찍는 핀 안내 + 머리 위가 화면에 잘려 자동으로는 안 눌린 그림 안내 */
   function syncCrownNote() {
     const box = $('#dfCrownBox');
     if (!box) return;
-    const on = cfg.head_amt > 0.001 && cfg.head_top > 0.001;
-    const show = on && (crownSkipped || cfg.head_top_force);
+    const pin = !!cfg.head_top_c;
+    const on = (cfg.head_amt > 0.001 || pin) && cfg.head_top > 0.001;
+    const show = pin || (on && (crownSkipped || cfg.head_top_force));
     box.classList.toggle('hidden', !show);
+    const go = $('#btnDfCrownPin');
+    if (go) {
+      go.classList.toggle('btn-pin-on', pinMode === 'crown');
+      go.textContent = pinMode === 'crown' ? '자리 찍기 끝내기' : (pin ? '누를 자리 다시 찍기' : '누를 자리 직접 찍기');
+    }
     if ($('#dfHeadTopForce')) {
       $('#dfHeadTopForce').checked = !!cfg.head_top_force;
       const lab = $('#dfHeadTopForce').closest('label');
-      if (lab) lab.classList.toggle('hidden', cfg.fill_mode === 'none' && !cfg.head_top_force);
+      if (lab) lab.classList.toggle('hidden', pin || (cfg.fill_mode === 'none' && !cfg.head_top_force));
     }
     const note = $('#dfCrownNote');
     if (!note) return;
-    if (cfg.fill_mode === 'none') {
-      note.textContent = '머리가 위 테두리에 닿은 그림은, 빈 배경을 메우지 않는 방식에서는 정수리를 누를 수 없습니다. 아래 [빈 배경 메우기]를 LaMa나 NAI로 바꿔 주세요.';
+    if (pin) {
+      note.textContent = cfg.head_top <= 0.001
+        ? '정수리 누르기 값을 올리면 찍은 자리가 눌립니다.'
+        : (crownLimited
+          ? '찍은 자리를 눌렀습니다. 그림 테두리에 가까워서, 줄무늬가 생기지 않을 만큼만 눌렀어요.'
+          : '찍은 자리를 머리 중심 쪽으로 누릅니다. 보라색 핀을 끌어서 옮길 수 있어요.');
+    } else if (cfg.fill_mode === 'none') {
+      note.textContent = '머리가 위 테두리에 닿은 그림이라 자동으로는 누르지 않았습니다. [누를 자리 직접 찍기]로 누를 자리를 찍어 주세요.';
     } else if (cfg.head_top_force) {
       note.textContent = '머리 위가 화면에 잘린 그림에서도 정수리를 누릅니다. 머리 위 끝이 일자로 드러나 보이면 꺼 주세요.';
     } else {
-      note.textContent = '머리 위가 화면에 잘린 그림이라 정수리 누르기는 적용되지 않았습니다. 그래도 누르려면 아래를 켜 주세요.';
+      note.textContent = '머리 위가 화면에 잘린 그림이라 자동으로는 누르지 않았습니다. [누를 자리 직접 찍기]로 자리를 찍거나, 아래를 켜 주세요.';
     }
   }
 
   function updateButtons(notify = true) {
     const dirty = hasActiveDeform();
     const brushDirty = !!(window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty());
-    if ($('#btnDfReset')) $('#btnDfReset').disabled = !dirty && !cfg.head_c && !cfg.sh;
+    if ($('#btnDfReset')) $('#btnDfReset').disabled = !dirty && !cfg.head_c && !cfg.sh && !cfg.head_top_c;
     if ($('#btnDfBake')) $('#btnDfBake').disabled = !dirty;
     if ($('#btnDeformSave')) $('#btnDeformSave').disabled = !dirty && !brushDirty;
     if ($('#btnDfNaiBgPrev')) $('#btnDfNaiBgPrev').disabled = !dirty;
-    const hasCustomPin = (pinMode === 'head' && !!cfg.head_c) || (pinMode === 'sh' && !!cfg.sh) || (pinMode === 'none' && (!!cfg.head_c || !!cfg.sh));
+    const hasCustomPin = (pinMode === 'head' && !!cfg.head_c) || (pinMode === 'sh' && !!cfg.sh) || (pinMode === 'crown' && !!cfg.head_top_c)
+      || (pinMode === 'none' && (!!cfg.head_c || !!cfg.sh || !!cfg.head_top_c));
     if ($('#btnDfPinReset')) $('#btnDfPinReset').classList.toggle('hidden', !hasCustomPin);
     if (notify && onDirtyChangeCb) onDirtyChangeCb(dirty);
   }
@@ -264,12 +281,14 @@ window.DEFORM = (() => {
     $$('#dfPinSeg button').forEach(b => {
       b.onclick = () => setPinMode(b.dataset.p);
     });
+    if ($('#btnDfCrownPin')) $('#btnDfCrownPin').onclick = () => setPinMode(pinMode === 'crown' ? 'none' : 'crown');
     if ($('#btnDfPinReset')) {
       $('#btnDfPinReset').onclick = () => {
         fdPushUndo();
         if (pinMode === 'head') cfg.head_c = null;
         else if (pinMode === 'sh') cfg.sh = null;
-        else { cfg.head_c = null; cfg.sh = null; }
+        else if (pinMode === 'crown') cfg.head_top_c = null;
+        else { cfg.head_c = null; cfg.sh = null; cfg.head_top_c = null; }
         syncUIFromCfg();
         requestPreview('preview');
         toast('핀 위치를 자동 인식으로 되돌렸어요');
@@ -306,19 +325,20 @@ window.DEFORM = (() => {
     $$('#dfPinSeg button').forEach(b => b.classList.toggle('active', b.dataset.p === pinMode));
     const layer = $('#deformPinLayer');
     if (layer) {
-      layer.classList.toggle('click-place', pinMode === 'head');
+      layer.classList.toggle('click-place', pinMode === 'head' || pinMode === 'crown');
       layer.classList.toggle('fd-place', pinMode === 'face' && fdPlace);
     }
     if (pinMode !== 'face' && fdPlace) {
       fdPlace = false;
       if (fdHasOps()) requestPreview('preview');
     }
-    if ((pinMode === 'head' && !autoHeadC) || (pinMode === 'sh' && !autoSh)) {
+    if ((pinMode === 'head' && !autoHeadC) || (pinMode === 'sh' && !autoSh) || (pinMode === 'crown' && !autoCrown && !autoHeadC)) {
       requestPreview('preview', false, true);
     }
     if (pinMode === 'face') ensureZones();
     updateButtons();
     renderPins();
+    syncCrownNote();
     syncFdPanel();
     syncOverlayVisibility();
   }
@@ -340,6 +360,18 @@ window.DEFORM = (() => {
       dot.style.left = (pt[0] * 100) + '%';
       dot.style.top = ((pt[1] / Math.max(0.05, aspH)) * 100) + '%';
       dot.innerHTML = '<span class="pin-lbl">머리 중심</span>';
+      layer.appendChild(dot);
+    } else if (pinMode === 'crown') {
+      // 직접 찍기 전에는 자동으로 본 자리에 점선 핀(아직 자동 방식). 찍거나 끌면 그 자리를 눌러요.
+      const guess = autoCrown || (autoHeadC ? [autoHeadC[0], Math.max(0.04, autoHeadC[1] - 0.22)] : [0.5, 0.1 * aspH]);
+      const pt = cfg.head_top_c || guess;
+      const dot = document.createElement('div');
+      dot.className = 'pin-dot crown' + (cfg.head_top_c ? '' : ' unsure');
+      dot.dataset.kind = 'crown';
+      dot.title = '정수리 누를 자리 (드래그하거나 원하는 위치를 클릭하세요)';
+      dot.style.left = (pt[0] * 100) + '%';
+      dot.style.top = ((pt[1] / Math.max(0.05, aspH)) * 100) + '%';
+      dot.innerHTML = '<span class="pin-lbl">' + (cfg.head_top_c ? '정수리' : '정수리 (자동)') + '</span>';
       layer.appendChild(dot);
     } else if (pinMode === 'sh') {
       const pts = cfg.sh || autoSh || [[0.34, 0.52 * aspH], [0.66, 0.52 * aspH]];
@@ -1055,13 +1087,13 @@ window.DEFORM = (() => {
           layer.setPointerCapture(e.pointerId);
           return;
         }
-        if (pinMode === 'head') {
+        if (pinMode === 'head' || pinMode === 'crown') {
           e.preventDefault();
           e.stopPropagation();
           fdPushUndo();
-          cfg.head_c = clientToNorm(e);
-          renderPins();
-          updateButtons();
+          if (pinMode === 'head') cfg.head_c = clientToNorm(e);
+          else cfg.head_top_c = clientToNorm(e);
+          syncUIFromCfg();
           requestPreview('preview');
         }
       };
@@ -1071,6 +1103,8 @@ window.DEFORM = (() => {
         const pt = clientToNorm(e);
         if (pinDrag.kind === 'head') {
           cfg.head_c = pt;
+        } else if (pinDrag.kind === 'crown') {
+          cfg.head_top_c = pt;
         } else if (pinDrag.kind === 'sh') {
           const aspH = (natW > 0 && natH > 0) ? (natH / natW) : 1.45;
           const base = cfg.sh
@@ -1086,7 +1120,7 @@ window.DEFORM = (() => {
         if (fdDrag) { fdPointerUp(); return; }
         if (!pinDrag) return;
         pinDrag = null;
-        updateButtons();
+        syncUIFromCfg();
         requestPreview('preview');
       };
       layer.onpointerup = endPin;
@@ -1102,7 +1136,7 @@ window.DEFORM = (() => {
     box.oncontextmenu = e => e.preventDefault();
     box.onpointerdown = e => {
       if (!curPath || e.target.closest('.zoom-bar, .pin-dot') || (e.target.closest('.fz') && !window.__spaceGrab && e.button === 0)) return;
-      if ((window.__spaceGrab && e.button === 0) || e.button === 1 || e.button === 2 || (e.button === 0 && pinMode !== 'head' && !zoomIsFit(scale))) {
+      if ((window.__spaceGrab && e.button === 0) || e.button === 1 || e.button === 2 || (e.button === 0 && pinMode !== 'head' && pinMode !== 'crown' && !zoomIsFit(scale))) {
         e.preventDefault();
         panDrag = { x: e.clientX, y: e.clientY, tx, ty };
         document.body.classList.add('space-grabbing');
@@ -1201,13 +1235,14 @@ window.DEFORM = (() => {
     curPath = path;
     _reqToken++;
     autoHeadC = null;
+    autoCrown = null;
     autoSh = null;
     shUnsure = false;
     holdOrig = false;
     natW = 0; natH = 0;
     if (cfg.fd) cfg.fd.zones = {};
     fdZones = null; fdAuto = false; fdSel = null; fdDrag = null;
-    crownSkipped = false; fdMiss = [];
+    crownSkipped = false; crownLimited = false; fdMiss = [];
     resetSliders(false);
     if (!path) {
       baseUrl = '';
@@ -1240,7 +1275,7 @@ window.DEFORM = (() => {
     _busy = true;
     const tok = ++_reqToken;
     const findingFace = wantZones && !fdZones && pinMode === 'face';
-    const showSpin = previewNaiBg || findingFace || (quality === 'preview' && !autoHeadC && (cfg.head_amt > 0.001 || cfg.widen_amt > 0.001 || cfg.erase));
+    const showSpin = previewNaiBg || findingFace || (quality === 'preview' && !autoHeadC && (cfg.head_amt > 0.001 || !!cfg.head_top_c || cfg.widen_amt > 0.001 || cfg.erase));
     if (showSpin) {
       $('#naiSpinTxt').textContent = previewNaiBg ? 'NAI 빈 배경 인페인팅 미리보기 중…' : (findingFace ? '얼굴 부위 찾는 중…' : '얼굴 · 캐릭터 영역 분석 중…');
       $('#naiSpin').classList.add('show');
@@ -1251,7 +1286,7 @@ window.DEFORM = (() => {
       const sendCfg = Object.assign({}, cfg, {
         nai_model: ($('#naiModel') && $('#naiModel').value) || 'nai-diffusion-4-5-full',
         preview_nai_bg: !!previewNaiBg,
-        want_pins: !!wantPins || pinMode === 'head' || pinMode === 'sh',
+        want_pins: !!wantPins || pinMode === 'head' || pinMode === 'sh' || pinMode === 'crown',
       });
       const r = await api('studio_deform_run', curPath, sendCfg, quality, brushDirty ? window.BRUSH.getDataUrl() : null);
       if (r && r.ok && r.fd_zones && !fdDrag) {
@@ -1273,12 +1308,14 @@ window.DEFORM = (() => {
         natH = r.h;
       }
       if (r.head_c) autoHeadC = r.head_c;
+      if (r.head_top_c) autoCrown = r.head_top_c;
       {
         const miss = Array.isArray(r.fd_miss) ? r.fd_miss.filter(n => FD[n]) : [];
-        const changed = miss.join() !== fdMiss.join() || crownSkipped !== !!r.crown_skipped;
+        const changed = miss.join() !== fdMiss.join() || crownSkipped !== !!r.crown_skipped || crownLimited !== !!r.crown_limited;
         if (miss.length && miss.join() !== fdMiss.join()) toast('눈동자를 오려 내지 못해 옮기지 않았어요. [자리 맞추기]로 눈동자 동그라미를 맞춰 주세요');
         fdMiss = miss;
         crownSkipped = !!r.crown_skipped;
+        crownLimited = !!r.crown_limited;
         if (changed) { syncCrownNote(); syncFdPanel(); }
       }
       if (r.sh) autoSh = r.sh;

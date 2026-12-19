@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=277">
+<link rel="stylesheet" href="styles.css?v=279">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -19,7 +19,7 @@
 
   <!-- ===================== 왼쪽 macOS 풀-하이트 사이드바 ===================== -->
   <aside class="sidebar" id="sidebar">
-    <div class="sb-top pywebview-drag-region" id="sbTopDrag"></div>
+    <div class="sb-top" id="sbTopDrag"></div>
 
     <div class="sb-section-head">
       <span class="sb-h-label">소스 폴더</span>
@@ -57,7 +57,7 @@
 
   <!-- ===================== 오른쪽 통합 52px macOS 툴바 + 작업 공간 ===================== -->
   <div class="main-col">
-    <header class="topbar pywebview-drag-region" id="mainTopbar">
+    <header class="topbar" id="mainTopbar">
       <div class="top-left">
         <button class="iconbtn" id="btnToggleSide" data-tip="사이드바 보기/숨기기 (Ctrl+B)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.4"/><path d="M9 5v14"/><path d="M5.6 8.5H7M5.6 11H7"/></svg>
@@ -1015,6 +1015,7 @@
                     <button class="active" data-p="none" data-tip="변형 결과 보기">변형 보기</button>
                     <button data-p="face" data-tip="눈·눈썹·코·입·턱·볼을 화면에서 직접 끌어서 옮기기 · 크기 · 기울기 조절">얼굴 만지기</button>
                     <button data-p="head" data-tip="화면에서 초록 핀을 클릭·드래그해 머리 축소 중심을 직접 지정">머리 중심 핀</button>
+                    <button data-p="crown" data-tip="화면에서 보라 핀을 클릭·드래그해 정수리 누를 자리를 직접 지정 (정수리가 안 보이는 그림도 가능)">정수리 핀</button>
                     <button data-p="sh" data-tip="화면에서 파랑(왼)·주황(오른) 핀을 끌어 어깨 위치를 직접 지정">어깨 핀</button>
                   </div>
                   <button class="btn btn-sm btn-ghost hidden" id="btnDfPinReset">핀 자동</button>
@@ -1058,6 +1059,9 @@
                     </button>
                     <button data-t="smudge" data-tip="문지르기 · 블렌딩 (S)">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="9.5" r="6"/><circle cx="14.5" cy="14.5" r="6"/></svg>문지르기 <kbd>S</kbd>
+                    </button>
+                    <button data-t="blur" data-tip="흐리게 — 칠한 곳을 부드럽게 흐림. 여러 번 지나가면 더 흐려짐 (U)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>흐리게 <kbd>U</kbd>
                     </button>
                     <button data-t="shine" data-tip="광택 제거 브러쉬 — 선화는 보호하고 하이라이트만 지움 (G)">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>광택제거 <kbd>G</kbd>
@@ -1320,6 +1324,9 @@
                       <div class="sl-head"><span>정수리 누르기</span><span class="sl-val" id="vDfHeadTop">5%</span></div>
                       <input type="range" id="dfHeadTop" min="0" max="0.45" step="0.01" value="0.05">
                     </div>
+                    <div class="row" style="margin:2px 0 4px;">
+                      <button class="btn btn-sm" style="flex:1" id="btnDfCrownPin" data-tip="화면을 클릭해 정수리 누를 자리를 직접 찍기. 정수리가 안 보이거나 자동으로 안 눌리는 그림에 쓰세요">누를 자리 직접 찍기</button>
+                    </div>
                     <div id="dfCrownBox" class="hidden">
                       <div class="tiny" id="dfCrownNote" style="margin:2px 0 4px;"></div>
                       <label class="set-row sw-line" style="padding:2px 0;">
@@ -1470,8 +1477,8 @@
                 <div class="sec-h"><span>유동화 · 광택 브러쉬</span></div>
                 <div class="sec-b">
                   <div class="sl-row">
-                    <div class="sl-head"><span>브러쉬 크기</span><span class="sl-val" id="vLiqSize">8%</span></div>
-                    <input type="range" id="liqSize" min="1" max="100" step="0.5" value="8">
+                    <div class="sl-head"><span>브러쉬 크기 <span class="tiny">(그림 픽셀 지름)</span></span><span class="sl-val" id="vLiqSize">50 px</span></div>
+                    <input type="range" id="liqSize" min="0" max="1000" step="1" value="560" data-tip="[ ] 키로 조절 · Alt + 우클릭 드래그로도 바꿀 수 있습니다">
                   </div>
                   <div class="sl-row">
                     <div class="sl-head"><span>압력</span><span class="sl-val" id="vLiqStr">45%</span></div>
@@ -2246,8 +2253,9 @@
         <div class="kbd-sec">
           <h4>② 한장 편집 (부분수정 · 유동화 · 광택 · 브러쉬)</h4>
           <div class="kbd-row"><span>붓 크기 / 경도 조절</span><span class="kbd-keys"><kbd class="mac-kbd">[</kbd><kbd class="mac-kbd">]</kbd><span>/</span><kbd class="mac-kbd">Shift+[ ]</kbd></span></div>
+          <div class="kbd-row"><span>픽셀 유동화 붓 크기 끌어서 조절</span><span class="kbd-keys"><kbd class="mac-kbd">Alt</kbd><span>+ 우클릭 드래그 (좌우)</span></span></div>
           <div class="kbd-row"><span>유동화 밀기·오목·볼록·고정·복원</span><span class="kbd-keys"><kbd class="mac-kbd">W</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">F</kbd><kbd class="mac-kbd">R</kbd></span></div>
-          <div class="kbd-row"><span>브러쉬 · 문지르기 · 광택제거 · 복원 · 스포이드</span><span class="kbd-keys"><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">G</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">I</kbd><span>/</span><kbd class="mac-kbd">Alt</kbd></span></div>
+          <div class="kbd-row"><span>브러쉬 · 문지르기 · 흐리게 · 광택제거 · 복원 · 스포이드</span><span class="kbd-keys"><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">U</kbd><kbd class="mac-kbd">G</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">I</kbd><span>/</span><kbd class="mac-kbd">Alt</kbd></span></div>
           <div class="kbd-row"><span>캔버스 회전 / 통합 원본 저장</span><span class="kbd-keys"><kbd class="mac-kbd">R</kbd><span>+드래그 /</span><kbd class="mac-kbd">Ctrl+S</kbd></span></div>
           <div class="kbd-row"><span>일괄 재생성 체크</span><span class="kbd-keys"><kbd class="mac-kbd">C</kbd><span>/</span><kbd class="mac-kbd">Shift+C</kbd></span></div>
           <div class="kbd-row"><span>실행취소 / 다시 실행 (밀기 · 브러쉬 · 체형·얼굴 · 마스크)</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl+Z</kbd><span>/</span><kbd class="mac-kbd">Ctrl+Shift+Z</kbd><span>또는</span><kbd class="mac-kbd">Ctrl+Y</kbd></span></div>
@@ -2534,15 +2542,15 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=277"></script>
-<script src="js/output.js?v=277"></script>
-<script src="js/cull.js?v=277"></script>
-<script src="js/deform.js?v=277"></script>
-<script src="js/liquify.js?v=277"></script>
-<script src="js/brush.js?v=277"></script>
-<script src="js/nai.js?v=277"></script>
-<script src="js/retouch.js?v=277"></script>
-<script src="js/crop.js?v=277"></script>
-<script src="js/review.js?v=277"></script>
+<script src="js/core.js?v=279"></script>
+<script src="js/output.js?v=279"></script>
+<script src="js/cull.js?v=279"></script>
+<script src="js/deform.js?v=279"></script>
+<script src="js/liquify.js?v=279"></script>
+<script src="js/brush.js?v=279"></script>
+<script src="js/nai.js?v=279"></script>
+<script src="js/retouch.js?v=279"></script>
+<script src="js/crop.js?v=279"></script>
+<script src="js/review.js?v=279"></script>
 </body>
 </html>

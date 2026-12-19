@@ -1,5 +1,5 @@
 /* 포토샵 스타일 GPU 가속 브러쉬 & 광택제거 통합 엔진
- * (브러쉬 B · 문지르기 S · 광택제거 G · 원본복원 지우개 E · 스포이드 I / Alt)
+ * (브러쉬 B · 문지르기 S · 흐리게 U · 광택제거 G · 원본복원 지우개 E · 스포이드 I / Alt)
  * - 100% GPU 하드웨어 가속 캔버스: willReadFrequently 로 인한 소프트웨어 폴백/전체 프레임 복사를 완전히 제거
  * - 실시간 획 레이어(#brushStrokeCanvas) 하드웨어 합성: 드래그 중 붓 자국(d×d)만 그리므로 4K 해상도에서도 렉 0ms
  * - 불투명도(Opacity 1~100%) 획당 정확히 1회 적용 (브러쉬·복원지우개 모두 동일), 흐름(Flow 기본 100%), 필압 오작동 방지
@@ -7,7 +7,7 @@
 window.BRUSH = (() => {
   let active = false;
   let curPath = null;
-  let tool = 'paint';          // 'paint' | 'smudge' | 'shine' | 'erase' | 'eyedropper'
+  let tool = 'paint';          // 'paint' | 'smudge' | 'blur' | 'shine' | 'erase' | 'eyedropper'
   let fgColor = '#f5d0d8';
   let bgColor = '#ffffff';
   let recentColors = ['#f5d0d8', '#ffd8e0', '#2b2b33', '#ffffff', '#000000'];
@@ -26,6 +26,7 @@ window.BRUSH = (() => {
   let preCanvas = null, preCtx = null;         // 문지르기/광택 브러쉬 Undo 추출용 GPU 스냅샷
   let tipCanvas = null, tipCtx = null;         // 브러쉬 도장 캐시
   let smudgeBuf = null, smudgeCtx = null;      // 문지르기/지우개 도장 버퍼
+  let blurBuf = null, blurCtx = null;          // 흐리게: 붓 자리 둘레까지 떠서 흐린 조각
   let sampleCanvas = null, sampleCtx = null;   // 스포이드용 1×1 픽셀 리더 (workCanvas GPU 가속 보존!)
   let patchCanvas = null, patchCtx = null;     // 광택제거용 소형 로컬 패치 리더
 
@@ -199,6 +200,8 @@ window.BRUSH = (() => {
     tipCtx = tipCanvas.getContext('2d');
     smudgeBuf = document.createElement('canvas');
     smudgeCtx = smudgeBuf.getContext('2d');
+    blurBuf = document.createElement('canvas');
+    blurCtx = blurBuf.getContext('2d');
 
     sampleCanvas = document.createElement('canvas');
     sampleCanvas.width = 1; sampleCanvas.height = 1;
@@ -341,7 +344,7 @@ window.BRUSH = (() => {
     const isShine = (t === 'shine');
     if ($('#brColorSec')) $('#brColorSec').classList.toggle('hidden', isShine);
     if ($('#brShineSec')) $('#brShineSec').classList.toggle('hidden', !isShine);
-    if ($('#brBlendRow')) $('#brBlendRow').classList.toggle('hidden', isShine || t === 'erase' || t === 'smudge');
+    if ($('#brBlendRow')) $('#brBlendRow').classList.toggle('hidden', isShine || t === 'erase' || t === 'smudge' || t === 'blur');
     syncStrokeLayerStyle();
     rebuildTip();
     updateCursorSize();
@@ -458,7 +461,7 @@ window.BRUSH = (() => {
       curEl.style.boxShadow = '0 0 0 1px rgba(0,0,0,.65)';
       curEl.style.borderColor = tool === 'erase'
         ? '#fb7185'
-        : (tool === 'smudge' ? '#38bdf8' : (tool === 'shine' ? '#facc15' : 'rgba(255,255,255,.95)'));
+        : (tool === 'smudge' ? '#38bdf8' : (tool === 'blur' ? '#AF52DE' : (tool === 'shine' ? '#facc15' : 'rgba(255,255,255,.95)')));
     }
   }
 
@@ -573,6 +576,41 @@ window.BRUSH = (() => {
     workCtx.restore();
     expandDirty(fromX, fromY, r);
     expandDirty(toX, toY, r);
+  }
+
+  // 흐리게 (포토샵 흐림 효과 도구): 붓 자리의 그림을 흐리게 만든 조각을 붓 모양대로 덮음. 같은 곳을 여러 번 지나가면 더 흐려짐.
+  // 흐림 정도는 붓 크기에 비례(지름의 6%, 0.6~8px), 세기는 불투명도 × 플로우.
+  function stampBlur(x, y, pFactor) {
+    const d = Math.max(4, Math.ceil(sizePx * (usePressureSize ? (0.5 + 0.5 * pFactor) : 1.0)));
+    const r = d / 2;
+    const sig = Math.max(0.6, Math.min(8, d * 0.06));
+    const pad = Math.ceil(sig * 3);
+    const bw = d + pad * 2;
+    if (blurBuf.width !== bw || blurBuf.height !== bw) {
+      blurBuf.width = bw; blurBuf.height = bw;
+    }
+    // 가장자리가 어두워지지 않게 붓보다 넓게 떠서 흐린 뒤 가운데만 씀
+    const sx = Math.round(x - r) - pad, sy = Math.round(y - r) - pad;
+    blurCtx.clearRect(0, 0, bw, bw);
+    blurCtx.filter = `blur(${sig.toFixed(2)}px)`;
+    blurCtx.drawImage(workCanvas, sx, sy, bw, bw, 0, 0, bw, bw);
+    blurCtx.filter = 'none';
+    if (smudgeBuf.width !== d || smudgeBuf.height !== d) {
+      smudgeBuf.width = d; smudgeBuf.height = d;
+    }
+    smudgeCtx.clearRect(0, 0, d, d);
+    smudgeCtx.globalCompositeOperation = 'source-over';
+    smudgeCtx.drawImage(blurBuf, pad, pad, d, d, 0, 0, d, d);
+    smudgeCtx.globalCompositeOperation = 'destination-in';
+    smudgeCtx.drawImage(tipCanvas, 0, 0, d, d);
+    smudgeCtx.globalCompositeOperation = 'source-over';
+
+    const pOp = usePressureOp ? (0.35 + 0.65 * pFactor) : 1.0;
+    workCtx.save();
+    workCtx.globalAlpha = Math.max(0.03, Math.min(1, flow * opacity * pOp));
+    workCtx.drawImage(smudgeBuf, sx + pad, sy + pad);
+    workCtx.restore();
+    expandDirty(x, y, r + 1);
   }
 
   // 실시간 광택 제거 브러쉬: 코·볼·입술·머리카락 하이라이트만 주변 피부/바탕 톤으로 부드럽게 녹이고 어두운 선화는 보호
@@ -697,7 +735,7 @@ window.BRUSH = (() => {
           workCtx.restore();
           strokeCtx.clearRect(bx, by, bw, bh);
           pushPatchUndo(bx, by, bw, bh, before);
-        } else if (tool === 'smudge' || tool === 'shine') {
+        } else if (tool === 'smudge' || tool === 'blur' || tool === 'shine') {
           const before = preCtx.getImageData(bx, by, bw, bh);
           pushPatchUndo(bx, by, bw, bh, before);
         }
@@ -877,6 +915,14 @@ window.BRUSH = (() => {
         }
         preCtx.clearRect(0, 0, W, H);
         preCtx.drawImage(workCanvas, 0, 0);
+      } else if (tool === 'blur') {
+        rebuildTip(sizePx, '#ffffff');
+        if (preCanvas.width !== W || preCanvas.height !== H) {
+          preCanvas.width = W; preCanvas.height = H;
+        }
+        preCtx.clearRect(0, 0, W, H);
+        preCtx.drawImage(workCanvas, 0, 0);
+        stampBlur(pt.x, pt.y, pt.p);
       } else if (tool === 'shine') {
         if (preCanvas.width !== W || preCanvas.height !== H) {
           preCanvas.width = W; preCanvas.height = H;
@@ -909,7 +955,7 @@ window.BRUSH = (() => {
         const cpt = events.length > 1 ? getImgPt(events[evIdx]) : pt;
         const dx = cpt.x - lastPt.x, dy = cpt.y - lastPt.y;
         const dist = Math.hypot(dx, dy);
-        const stepFactor = tool === 'smudge' ? 0.15 : (tool === 'shine' ? 0.22 : 0.12);
+        const stepFactor = tool === 'smudge' ? 0.15 : (tool === 'blur' ? 0.2 : (tool === 'shine' ? 0.22 : 0.12));
         const step = Math.max(0.75, sizePx * stepFactor);
         if (dist >= step * 0.4) {
           const n = Math.max(1, Math.ceil(dist / step));
@@ -923,6 +969,7 @@ window.BRUSH = (() => {
             if (tool === 'paint') stampPaint(nx, ny, np, actualStep);
             else if (tool === 'erase') stampErase(nx, ny, np, actualStep);
             else if (tool === 'smudge') stampSmudge(prevX, prevY, nx, ny, np);
+            else if (tool === 'blur') stampBlur(nx, ny, np);
             else if (tool === 'shine') stampShine(nx, ny, np, actualStep);
             prevX = nx; prevY = ny;
           }
@@ -1089,6 +1136,7 @@ window.BRUSH = (() => {
     if (e.code === 'Escape' && Math.abs(rotDeg) > 0.1) { rotDeg = 0; applyTransform(); return true; }
     if (e.code === 'KeyB') { setTool('paint'); return true; }
     if (e.code === 'KeyS') { setTool('smudge'); return true; }
+    if (e.code === 'KeyU') { setTool('blur'); return true; }
     if (e.code === 'KeyG') { setTool('shine'); return true; }
     if (e.code === 'KeyE') { setTool('erase'); return true; }
     if (e.code === 'KeyI') { setTool('eyedropper'); return true; }

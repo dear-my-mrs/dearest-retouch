@@ -207,7 +207,7 @@ def liquify_apply_rgb(rgb_u8, ops, char_only=False, fill_mode='lama', image_path
         t = op.get('t', 'push')
         cx = float(op.get('x', 0.0)) * w
         cy = float(op.get('y', 0.0)) * w
-        rad = max(2.0, float(op.get('r', 0.05)) * w)
+        rad = max(0.5, float(op.get('r', 0.05)) * w)     # 지름 1px 까지 (2.7.7 전에는 반지름 2px 가 최소였음)
         st = float(np.clip(float(op.get('s', 0.45)), 0.01, 1.0))
 
         if t == 'erase':

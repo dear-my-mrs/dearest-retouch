@@ -515,6 +515,20 @@ class Api:
     def raw_url(self, path, maxw=1600):
         return self._srv.url_raw(path, maxw)
 
+    def image_size(self, path):
+        """원본 그림 크기 [가로, 세로] (픽셀 유동화 브러쉬를 그림 픽셀 단위로 재려고). 못 읽으면 None."""
+        try:
+            with Image.open(path) as im:
+                w, h = im.size
+                try:
+                    if im.getexif().get(0x0112) in (5, 6, 7, 8):     # 옆으로 누운 사진
+                        w, h = h, w
+                except Exception:
+                    pass
+                return [int(w), int(h)]
+        except Exception:
+            return None
+
     # ---------------------------------------------------------- 색 스포이드 · 캐릭터
     def pick_hue(self, path, fx_, fy_):
         with self._prev_lock:
@@ -2074,6 +2088,10 @@ class Api:
                 head_range = float(cfg.get('head_range', 1.8) or 1.8)
                 head_top = max(0.0, float(cfg.get('head_top', 0.05) or 0))
                 hc_fix = cfg.get('head_c') or None
+                crown_fix = cfg.get('head_top_c') or None      # 정수리 핀(직접 찍은 누를 자리)
+                if not (isinstance(crown_fix, (list, tuple)) and len(crown_fix) == 2):
+                    crown_fix = None
+                head_on = head_amt > 0.001 or (crown_fix is not None and head_top > 0.001)   # 정수리 핀은 머리 작게 없이도 눌러요
 
                 w_split = bool(cfg.get('widen_split'))
                 w_base = max(0.0, float(cfg.get('widen_amt', 0) or 0))
@@ -2102,7 +2120,7 @@ class Api:
                     c['L_prev'] = face.landmarks(c['im_prev'])
                 L_prev = c.get('L_prev')
 
-                need_seg = core.head_available() and (head_amt > 0.001 or widen_on or bg_on or erase_on or bool(cfg.get('want_pins')))
+                need_seg = core.head_available() and (head_on or widen_on or bg_on or erase_on or bool(cfg.get('want_pins')))
                 if need_seg and 'alpha_prev' not in c:
                     c['alpha_prev'] = _hmod.segment((c['rgb_prev'] * 255 + 0.5).astype(np.uint8))
 
@@ -2141,6 +2159,8 @@ class Api:
                     _log_error('눈동자 찾기', e)
                 fd_miss = []
                 crown_skipped = False
+                crown_limited = False
+                crown_px = None
                 head_center_px = None
                 shoulders_info = None
                 widen_warn = None
@@ -2149,7 +2169,7 @@ class Api:
                     er = _hmod.remove_person(rgb, alpha)
                     out_rgb = rgb if er is None else er
                 else:
-                    moves = (head_amt > 0.001 or widen_on or neck_amt > 0.001)
+                    moves = (head_on or widen_on or neck_amt > 0.001)
                     pl, ph_hole = None, None
                     if moves and alpha is not None and not use_nai_bg and not no_fill:
                         if is_bake:
@@ -2194,7 +2214,7 @@ class Api:
                         if neck_amt > 0.001 and L is not None and core.head_available():
                             out_rgb = _hmod.neck(out_rgb, L, neck_amt, alpha=None)
                         head_done = False
-                        if head_amt > 0.001 and core.head_available() and (L is not None or hc_fix):
+                        if head_on and core.head_available() and (L is not None or hc_fix):
                             fill_fn_h = None
                             if use_nai_bg and alpha is not None:
                                 import nai as _nai_bg
@@ -2209,11 +2229,14 @@ class Api:
                                 center_fix=hc_fix,
                                 fill_fn=fill_fn_h,
                                 range_scale=head_range,
-                                crown_force=bool(cfg.get('head_top_force')),
+                                crown_force=bool(cfg.get('head_top_force')) and crown_fix is None,
                                 crown_thin_ok=True,
+                                crown_pt=crown_fix,
                             )
                             head_center_px = (hinfo or {}).get('center_px')
                             crown_skipped = bool((hinfo or {}).get('crown_skipped'))
+                            crown_limited = bool((hinfo or {}).get('crown_limited'))
+                            crown_px = (hinfo or {}).get('crown_px')
                             head_done = True
                         elif isinstance(L, np.ndarray):
                             fc0 = L[_hmod.FACE_OVAL_IDX].astype(np.float32).mean(0)
@@ -2284,6 +2307,8 @@ class Api:
                     fd_auto=bool(fd_auto),
                     fd_miss=fd_miss,
                     crown_skipped=crown_skipped,
+                    crown_limited=crown_limited,
+                    head_top_c=([crown_px[0] / wr, crown_px[1] / wr] if crown_px else None),
                 )
         except Exception as e:
             _log_error('통합 체형·얼굴 변형', e)

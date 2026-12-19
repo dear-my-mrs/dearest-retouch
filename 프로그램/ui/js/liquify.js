@@ -4,9 +4,12 @@
 window.LIQUIFY = (() => {
   let active = false;
   let tool = 'push';      // 'push' | 'pucker' | 'bloat' | 'fix' | 'erase' | 'restore'
-  let brushPct = 8;       // 가로 너비 대비 반지름 % (1 ~ 100%)
+  // 브러쉬 크기는 포토샵처럼 '원본 그림 픽셀로 잰 지름'(1px ~ 그림 가로의 2배). 확대해도 그림 기준 크기는 그대로.
+  let brushPx = 0;        // 0 = 아직 안 정함 (그림을 열 때 저장해 둔 값 또는 그림 가로의 5%)
+  let origW = 0;          // 원본 그림 가로 픽셀 (작업 캔버스 W 는 줄여 쓸 수 있어서 따로 둠)
+  let sizeDrag = null;    // Alt + 우클릭 드래그로 크기 바꾸는 중
   let strength = 0.45;    // 압력 0.1 ~ 1.0
-  let W = 0, H = 0;       // 캔버스 작업 해상도 (최대 1280px)
+  let W = 0, H = 0;       // 캔버스 작업 해상도 (최대 1600px. 그보다 작은 그림은 원본 픽셀 그대로)
   let srcPixels = null;   // 현재 기준 Uint8ClampedArray (W*H*4)
   let outImage = null;    // 출력 ImageData
   let dispX = null;       // Float32Array (W*H)
@@ -32,11 +35,8 @@ window.LIQUIFY = (() => {
     $$('#liqToolSeg button').forEach(b => {
       b.onclick = () => setTool(b.dataset.t);
     });
-    $('#liqSize').oninput = e => {
-      brushPct = parseFloat(e.target.value);
-      $('#vLiqSize').textContent = (brushPct < 3 ? brushPct.toFixed(1) : Math.round(brushPct)) + '%';
-      updateCursorSize();
-    };
+    $('#liqSize').oninput = e => setBrushPx(sliderToPx(parseFloat(e.target.value) || 0), false, true);
+    $('#liqSize').onchange = () => uiSave('liq_size_px', brushPx);
     $('#liqStr').oninput = e => {
       strength = parseFloat(e.target.value);
       $('#vLiqStr').textContent = Math.round(strength * 100) + '%';
@@ -90,13 +90,7 @@ window.LIQUIFY = (() => {
       cur.classList.toggle('fix', t === 'fix');
       cur.classList.toggle('erase', t === 'erase');
     }
-    if (t === 'erase' && brushPct > 5) {
-      brushPct = 2.5;
-      $('#liqSize').value = brushPct;
-      $('#vLiqSize').textContent = '2.5%';
-      if (window.syncRangeFill) window.syncRangeFill($('#liqSize'));
-      updateCursorSize();
-    }
+    if (t === 'erase' && brushR() > 0.05) setBrushPx(0.05 * refW());     // 광택 지우개는 작은 붓으로 시작
     if (inPreview) exitPreview();
   }
 
@@ -143,11 +137,38 @@ window.LIQUIFY = (() => {
     updateCursorSize();
   }
 
+  /* ── 브러쉬 크기 (원본 픽셀 지름) ── */
+  const refW = () => origW || W || 1024;
+  const sizeMax = () => Math.max(64, Math.round(refW() * 2));
+  const brushR = () => (Math.max(1, brushPx || Math.round(refW() * 0.05)) / 2) / refW();    // 그림 가로 대비 반지름 (연산에 쓰는 값)
+  // 슬라이더는 로그 눈금: 작은 크기에서 1px 씩 세밀하게, 큰 크기에서는 성큼성큼
+  const sliderToPx = v => Math.round(Math.exp(Math.max(0, Math.min(1000, v)) / 1000 * Math.log(sizeMax())));
+  const pxToSlider = px => Math.round(Math.log(Math.max(1, px)) / Math.log(sizeMax()) * 1000);
+  function setBrushPx(px, save, fromSlider) {
+    brushPx = Math.max(1, Math.min(sizeMax(), Math.round(px)));
+    const el = $('#liqSize');
+    if (el && !fromSlider) el.value = pxToSlider(brushPx);
+    if (el && window.syncRangeFill) window.syncRangeFill(el);
+    if ($('#vLiqSize')) $('#vLiqSize').textContent = brushPx + ' px';
+    updateCursorSize();
+    if (save) uiSave('liq_size_px', brushPx);
+  }
+  /* 그림이 열릴 때: 원본 가로를 알게 되면 크기 범위를 다시 맞춤 */
+  function setOrigW(w) {
+    origW = Math.max(1, Math.round(w || W || 1024));
+    if (!brushPx) {
+      const saved = window.APP && APP.state && APP.state.ui && parseFloat(APP.state.ui.liq_size_px);
+      brushPx = saved > 0 ? saved : Math.round(origW * 0.05);
+    }
+    setBrushPx(brushPx);
+  }
+
   function updateCursorSize() {
     const cv = $('#liqCanvas'), cur = $('#liqCursor');
     if (!cv || !cur || !W) return;
     const rect = cv.getBoundingClientRect();
-    const d = Math.max(6, (brushPct / 100) * rect.width * 2);
+    // 그림 기준 실제 크기 그대로 (확대하면 같이 커짐). 너무 작아 안 보이면 4px 로만 표시
+    const d = Math.max(4, brushR() * 2 * rect.width);
     cur.style.width = d + 'px';
     cur.style.height = d + 'px';
   }
@@ -320,7 +341,7 @@ window.LIQUIFY = (() => {
 
     const cx = op.x * W;
     const cy = op.y * W;
-    const rad = Math.max(2, op.r * W);
+    const rad = Math.max(0.5, op.r * W);
     const st = op.s;
     const x0 = Math.max(0, Math.floor(cx - rad));
     const x1 = Math.min(W, Math.ceil(cx + rad) + 1);
@@ -552,6 +573,13 @@ window.LIQUIFY = (() => {
     box.onpointerleave = () => { if (!drawing) showRing(false); };
 
     box.onpointermove = e => {
+      if (sizeDrag) {
+        // 화면에서 끈 거리만큼 지름이 바뀜 (확대 배율을 반영해 그림 픽셀로 환산). 동그라미는 제자리에서 커지고 작아짐
+        const rect = cv.getBoundingClientRect();
+        const perPx = refW() / Math.max(1, rect.width);
+        setBrushPx(sizeDrag.px + (e.clientX - sizeDrag.x) * perPx * 2);
+        return;
+      }
       if (cur && srcPixels && !inPreview) {
         const sr = box.getBoundingClientRect();
         cur.style.left = (e.clientX - sr.left) + 'px';
@@ -568,6 +596,14 @@ window.LIQUIFY = (() => {
     };
     box.onpointerdown = e => {
       if (!srcPixels) return;
+      if (e.button === 2 && e.altKey) {
+        // 포토샵처럼 Alt + 우클릭 드래그: 좌우로 끌어 브러쉬 크기
+        if (e.target.closest('.zoom-bar')) return;
+        e.preventDefault();
+        sizeDrag = { x: e.clientX, px: brushPx || 1 };
+        box.setPointerCapture(e.pointerId);
+        return;
+      }
       if ((window.__spaceGrab && e.button === 0) || e.button === 1 || e.button === 2) {
         if (e.target.closest('.zoom-bar')) return;
         e.preventDefault();
@@ -579,11 +615,16 @@ window.LIQUIFY = (() => {
       // 그림 바깥 회색 여백에서 누른 획도 그대로 시작한다 (바깥에서 안쪽으로 밀기)
       if (e.button === 0 && e.target !== cv && !e.target.closest('.zoom-bar')) cv.onpointerdown(e);
     };
-    box.onpointerup = () => { panDrag = null; document.body.classList.remove('space-grabbing'); };
-    box.onpointercancel = () => { panDrag = null; document.body.classList.remove('space-grabbing'); };
+    const endBoxDrag = () => {
+      if (sizeDrag) { sizeDrag = null; uiSave('liq_size_px', brushPx); }
+      panDrag = null; document.body.classList.remove('space-grabbing');
+    };
+    box.onpointerup = endBoxDrag;
+    box.onpointercancel = endBoxDrag;
 
     cv.onpointerdown = e => {
       if (!srcPixels) return;
+      if (e.button === 2 && e.altKey) return;      // 크기 조절은 바깥 상자(box)가 처리
       if (e.button === 2 || e.button === 1 || (window.__spaceGrab && e.button === 0)) {
         e.preventDefault();
         panDrag = { x: e.clientX, y: e.clientY, tx, ty };
@@ -602,14 +643,14 @@ window.LIQUIFY = (() => {
       if (tool === 'pucker' || tool === 'bloat' || tool === 'restore') {
         const dab = () => {
           if (!drawing || !lastPt) return;
-          applyOp({ t: tool, x: lastPt.x, y: lastPt.y, r: brushPct / 100, s: strength });
+          applyOp({ t: tool, x: lastPt.x, y: lastPt.y, r: brushR(), s: strength });
           updateButtons();
         };
         dab();
         clearInterval(repeatTimer);
         repeatTimer = setInterval(dab, 55);
       } else if (tool === 'fix' || tool === 'erase') {
-        applyOp({ t: tool, x: lastPt.x, y: lastPt.y, r: brushPct / 100, s: strength });
+        applyOp({ t: tool, x: lastPt.x, y: lastPt.y, r: brushR(), s: strength });
         updateButtons();
       }
     };
@@ -626,16 +667,16 @@ window.LIQUIFY = (() => {
       if (tool === 'push' || tool === 'fix' || tool === 'erase') {
         const dx = pt.x - lastPt.x, dy = pt.y - lastPt.y;
         const dist = Math.hypot(dx, dy);
-        const stepSize = Math.max(0.002, (brushPct / 100) * (tool === 'push' ? 0.22 : 0.30));
-        if (dist >= 0.0012) {
+        const stepSize = Math.max(0.5 / Math.max(W, 1), brushR() * (tool === 'push' ? 0.22 : 0.30));
+        if (dist >= Math.min(0.0012, 0.5 / Math.max(W, 1))) {
           const steps = Math.max(1, Math.ceil(dist / stepSize));
           const sx = dx / steps, sy = dy / steps;
           for (let i = 1; i <= steps; i++) {
             const nx = lastPt.x + sx * i, ny = lastPt.y + sy * i;
             if (tool === 'push') {
-              applyOp({ t: 'push', x: nx, y: ny, dx: sx, dy: sy, r: brushPct / 100, s: strength });
+              applyOp({ t: 'push', x: nx, y: ny, dx: sx, dy: sy, r: brushR(), s: strength });
             } else {
-              applyOp({ t: tool, x: nx, y: ny, r: brushPct / 100, s: strength });
+              applyOp({ t: tool, x: nx, y: ny, r: brushR(), s: strength });
             }
           }
           lastPt = pt;
@@ -657,8 +698,8 @@ window.LIQUIFY = (() => {
     cv.onpointercancel = stopDraw;
   }
 
-  function _initBufferFromDrawable(source, sw, sh, keepTransform = false) {
-    const maxSide = 1280;
+  function _initBufferFromDrawable(source, sw, sh, keepTransform = false, fullW = 0) {
+    const maxSide = 1600;
     const r = Math.min(1, maxSide / Math.max(sw, sh, 1));
     W = Math.max(1, Math.round(sw * r));
     H = Math.max(1, Math.round(sh * r));
@@ -682,6 +723,7 @@ window.LIQUIFY = (() => {
     redoStack = [];
     holdOrig = false;
     invalidatePreview();
+    setOrigW(Math.max(fullW || 0, sw));
     if (!keepTransform) fit();
     else applyTransform();
     updateButtons();
@@ -710,12 +752,12 @@ window.LIQUIFY = (() => {
       return;
     }
 
-    const url = await api('raw_url', path, 1280);
+    const [url, sz] = await Promise.all([api('raw_url', path, 1600), api('image_size', path)]);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (curPath !== path) return;
-      _initBufferFromDrawable(img, img.naturalWidth, img.naturalHeight, keepTransform);
+      _initBufferFromDrawable(img, img.naturalWidth, img.naturalHeight, keepTransform, sz && sz[0]);
     };
     img.src = url;
   }
@@ -839,24 +881,17 @@ window.LIQUIFY = (() => {
 
   function onKeyDown(e) {
     if (!active) return false;
+    if (e.key === 'Alt') { e.preventDefault(); return true; }      // Alt + 우클릭 드래그(크기)를 쓰려고: Alt 만 눌러도 창 메뉴로 포커스가 넘어가지 않게
     if (e.code === 'KeyP' || e.code === 'Backslash') { e.preventDefault(); setHoldOrig(true); return true; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return true; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); return true; }
-    if (e.code === 'BracketLeft') {
-      const step = brushPct <= 5 ? 0.5 : (brushPct <= 20 ? 2 : 5);
-      brushPct = Math.max(1, brushPct - step);
-      $('#liqSize').value = brushPct;
-      $('#vLiqSize').textContent = (brushPct < 3 ? brushPct.toFixed(1) : Math.round(brushPct)) + '%';
-      if (window.syncRangeFill) window.syncRangeFill($('#liqSize'));
-      updateCursorSize(); return true;
-    }
-    if (e.code === 'BracketRight') {
-      const step = brushPct < 5 ? 0.5 : (brushPct < 20 ? 2 : 5);
-      brushPct = Math.min(100, brushPct + step);
-      $('#liqSize').value = brushPct;
-      $('#vLiqSize').textContent = (brushPct < 3 ? brushPct.toFixed(1) : Math.round(brushPct)) + '%';
-      if (window.syncRangeFill) window.syncRangeFill($('#liqSize'));
-      updateCursorSize(); return true;
+    // [ ] 로 크기: 10px 아래는 1px 씩, 그 위로는 10% 씩
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      e.preventDefault();
+      const cur = brushPx || 1;
+      const step = Math.max(1, Math.round(cur * 0.1));
+      setBrushPx(cur + (e.code === 'BracketLeft' ? -step : step), true);
+      return true;
     }
     if (e.code === 'Equal' || e.code === 'NumpadAdd') { setScale(scale * 1.25); return true; }
     if (e.code === 'Minus' || e.code === 'NumpadSubtract') { setScale(scale / 1.25); return true; }
