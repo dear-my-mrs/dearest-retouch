@@ -8,6 +8,9 @@ import os, sys, json, shutil, zipfile, tempfile, subprocess, urllib.request, tim
 REPO = 'w7k4x9/dearest-retouch'
 BRANCH = 'main'
 VERSION_URL = f'https://raw.githubusercontent.com/{REPO}/{BRANCH}/version.json'
+# raw 주소는 깃허브가 5분쯤 묵혀서 보여 줘요(주소 뒤에 시각을 붙여도 소용없음). 그래서 새 버전 확인은
+# 깃허브 API(1분 안쪽으로 새 것)를 먼저 쓰고, 안 되면(시간당 횟수 제한 등) raw 로 물러나요.
+API_URL = f'https://api.github.com/repos/{REPO}/contents/version.json?ref={BRANCH}'
 ZIP_URL = f'https://codeload.github.com/{REPO}/zip/refs/heads/{BRANCH}'
 
 HERE = os.path.dirname(os.path.abspath(__file__))           # ...\보정 작업실\프로그램
@@ -40,23 +43,40 @@ def local_info():
     return {'version': '0.0.0'}
 
 
-def _get(url, timeout=8):
-    req = urllib.request.Request(url + ('&' if '?' in url else '?') + f't={int(time.time())}',
-                                 headers={'User-Agent': 'Dearest-Retouch-Updater', 'Cache-Control': 'no-cache'})
+def _get(url, timeout=8, headers=None, stamp=True):
+    if stamp:
+        url = url + ('&' if '?' in url else '?') + f't={int(time.time())}'
+    hd = {'User-Agent': 'Dearest-Retouch-Updater', 'Cache-Control': 'no-cache'}
+    hd.update(headers or {})
+    req = urllib.request.Request(url, headers=hd)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
 
+def _remote_info():
+    """저장소의 version.json. 반환 (dict, 어디서 읽었는지). 둘 다 안 되면 예외."""
+    try:
+        d = json.loads(_get(API_URL, timeout=6, headers={'Accept': 'application/vnd.github.raw+json'}, stamp=False).decode('utf-8'))
+        if isinstance(d, dict) and d.get('encoding') == 'base64' and d.get('content'):
+            import base64                      # 파일 내용 대신 봉투(JSON)로 왔을 때
+            d = json.loads(base64.b64decode(d['content']).decode('utf-8'))
+        if isinstance(d, dict) and d.get('version'):
+            return d, 'api'
+    except Exception:
+        pass
+    return json.loads(_get(VERSION_URL).decode('utf-8')), 'raw'
+
+
 def check():
-    """반환 dict(current, latest, newer, notes) 또는 dict(error)"""
+    """반환 dict(current, latest, newer, notes, source) 또는 dict(current, error)"""
     cur = local_info().get('version', '0.0.0')
     try:
-        remote = json.loads(_get(VERSION_URL).decode('utf-8'))
+        remote, src = _remote_info()
     except Exception as e:
         return dict(current=cur, error=str(e))
     latest = remote.get('version', '0.0.0')
     return dict(current=cur, latest=latest, newer=vtuple(latest) > vtuple(cur),
-                notes=remote.get('notes', []), date=remote.get('date'))
+                notes=remote.get('notes', []), date=remote.get('date'), source=src)
 
 
 def _same(a, b):

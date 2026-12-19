@@ -312,6 +312,9 @@ body.win-blurred .light { background: var(--track); box-shadow: inset 0 0 0 0.5p
   padding: 2px 8px; font-size: 10.5px; font-weight: 600;
 }
 .uppill:hover { background: var(--accent-h); }
+/* 사이드바를 접어 두면 아래쪽 업데이트 알약이 안 보이므로, 그때만 위쪽 도구 막대에 같은 알약을 보여 줌 */
+.app:not(.sb-collapsed) #btnUpdateTop { display: none; }
+#btnUpdateTop { padding: 3px 10px; font-size: 11.5px; flex: none; }
 
 /* ================= Right Column: Unified 52px macOS Toolbar + Workspace ================= */
 .main-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--win); }

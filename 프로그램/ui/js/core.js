@@ -822,7 +822,11 @@ if ($('#btnShortcuts') && $('#helpScrim')) {
 /* macOS 환경 설정 시트 (하위 폴더 포함 · 그래픽카드 가속) */
 if ($('#btnAppPrefs')) {
   const closePrefs = () => $('#prefsScrim').classList.remove('show');
-  $('#btnAppPrefs').onclick = () => $('#prefsScrim').classList.add('show');
+  $('#btnAppPrefs').onclick = () => {
+    $('#prefsScrim').classList.add('show');
+    syncUpdUI();                                  // '몇 분 전 확인' 글자를 새로 고침
+    if (Date.now() - UPD.at > 60 * 1000) checkUpdate(false);   // 설정을 열면 바로 한 번 확인
+  };
   if ($('#btnPrefsClose')) $('#btnPrefsClose').onclick = closePrefs;
   if ($('#btnPrefsOk')) $('#btnPrefsOk').onclick = closePrefs;
   if ($('#prefsScrim')) {
@@ -1428,33 +1432,100 @@ async function boot() {
     if (last && last !== APP.tab && document.getElementById('tab-' + last)) switchTab(last);
   } catch (_) {}
 
-  // 업데이트 확인 (백그라운드)
-  api('check_update').then(u => {
-    if (u && u.newer) {
-      const b = $('#btnUpdate');
-      b.classList.remove('hidden');
-      b.textContent = `업데이트 v${u.latest}`;
-      b.onclick = async () => {
-        const ok = await ask(`새 버전 v${u.latest}`, (u.notes || []).join('\n') || '지금 업데이트할까요?', { okText: '업데이트' });
-        if (!ok) return;
-        showRunModal(`v${u.latest} 업데이트 중…`);
-        window.onUpdateProgress = m => { $('#runCur').textContent = m; };
-        window.onUpdateDone = r => {
-          if (r.ok) {
-            $('#runTitle').textContent = '업데이트 완료!';
-            $('#runFill').style.width = '100%';
-            $('#runCur').textContent = '앱을 다시 켜면 새 버전이 적용돼요.';
-            $('#runFoot').innerHTML = '<button class="btn btn-primary" onclick="api(\'restart_app\')">지금 다시 켜기</button>';
-          } else {
-            $('#runTitle').textContent = '업데이트 실패';
-            $('#runCur').textContent = r.error || '';
-            $('#runFoot').innerHTML = '<button class="btn" onclick="$(\'#runScrim\').classList.remove(\'show\')">닫기</button>';
-          }
-        };
-        api('apply_update');
-      };
-    }
-  }).catch(() => {});
+  // 업데이트 확인: 켤 때 한 번 + 켜 둔 동안 15분마다 + 창으로 돌아왔을 때(5분 넘게 지났으면)
+  checkUpdate(false);
+  setInterval(() => checkUpdate(false), 15 * 60 * 1000);
+  window.addEventListener('focus', () => { if (Date.now() - UPD.at > 5 * 60 * 1000) checkUpdate(false); });
+}
+
+/* ───────── 업데이트 확인 ─────────
+ * 예전에는 켤 때 한 번만 확인해서, 켜 둔 채로 작업하면 그 사이 올라온 버전이 다시 켤 때까지 안 보였어요(2.7.9).
+ * 환경 설정의 [지금 확인]으로 직접 확인할 수도 있어요. */
+const UPD = { at: 0, busy: false, info: null, told: '' };
+function updAgo() {
+  if (!UPD.at) return '';
+  const m = Math.floor((Date.now() - UPD.at) / 60000);
+  return m < 1 ? '방금 확인' : (m < 60 ? `${m}분 전 확인` : `${Math.floor(m / 60)}시간 전 확인`);
+}
+function startUpdate(u) {
+  ask(`새 버전 v${u.latest}`, (u.notes || []).join('\n') || '지금 업데이트할까요?', { okText: '업데이트' }).then(ok => {
+    if (!ok) return;
+    if ($('#prefsScrim')) $('#prefsScrim').classList.remove('show');
+    showRunModal(`v${u.latest} 업데이트 중…`);
+    window.onUpdateProgress = m => { $('#runCur').textContent = m; };
+    window.onUpdateDone = r => {
+      if (r.ok) {
+        $('#runTitle').textContent = '업데이트 완료!';
+        $('#runFill').style.width = '100%';
+        $('#runCur').textContent = '앱을 다시 켜면 새 버전이 적용돼요.';
+        $('#runFoot').innerHTML = '<button class="btn btn-primary" onclick="api(\'restart_app\')">지금 다시 켜기</button>';
+      } else {
+        $('#runTitle').textContent = '업데이트 실패';
+        $('#runCur').textContent = r.error || '';
+        $('#runFoot').innerHTML = '<button class="btn" onclick="$(\'#runScrim\').classList.remove(\'show\')">닫기</button>';
+      }
+    };
+    api('apply_update').then(r => { if (r && r.ok === false) window.onUpdateDone(r); });
+  });
+}
+function syncUpdUI() {
+  const u = UPD.info;
+  const on = !!(u && u.newer);
+  // 알약은 사이드바 아래(펴져 있을 때)와 위쪽 도구 막대(접혀 있을 때) 두 군데. 접어 두고 작업하면 알림이 통째로 안 보이던 문제(2.7.9)
+  ['#btnUpdate', '#btnUpdateTop'].forEach(sel => {
+    const pill = $(sel);
+    if (!pill) return;
+    pill.classList.toggle('hidden', !on);
+    if (on) { pill.textContent = `업데이트 v${u.latest}`; pill.onclick = () => startUpdate(u); }
+  });
+  if ($('#updCur')) $('#updCur').textContent = (u && u.current) ? `현재 v${u.current}` : ($('#verPill') ? '현재 ' + $('#verPill').textContent : '');
+  const info = $('#updInfo'), btn = $('#btnUpdCheck');
+  if (!info || !btn) return;
+  btn.disabled = UPD.busy;
+  btn.classList.remove('btn-primary');
+  delete info.dataset.tip;
+  if (UPD.busy) { info.textContent = '확인하는 중…'; btn.textContent = '지금 확인'; return; }
+  if (!u) { info.textContent = '아직 확인하지 않았습니다'; btn.textContent = '지금 확인'; return; }
+  if (u.error) {
+    info.textContent = `확인하지 못했습니다 (인터넷 연결을 확인해 주세요) · ${updAgo()}`;
+    if (u.error) info.dataset.tip = String(u.error).slice(0, 160);
+    btn.textContent = '다시 확인';
+  } else if (u.newer) {
+    info.textContent = `새 버전 v${u.latest}이 있습니다 · ${updAgo()}`;
+    btn.textContent = '업데이트';
+    btn.classList.add('btn-primary');
+  } else {
+    info.textContent = `최신 버전입니다 (v${u.latest}) · ${updAgo()}`;
+    btn.textContent = '지금 확인';
+  }
+}
+async function checkUpdate(manual) {
+  if (UPD.busy) return UPD.info;
+  UPD.busy = true;
+  syncUpdUI();
+  let u = null;
+  try { u = await api('check_update'); } catch (e) { u = { error: String(e && e.message || e) }; }
+  UPD.busy = false;
+  // 저절로 도는 확인이 실패했을 때는 앞서 알아낸 '새 버전 있음'을 지우지 않음
+  if (u && (manual || !u.error || !UPD.info)) { UPD.info = u; UPD.at = Date.now(); }
+  syncUpdUI();
+  const fresh = u && !u.error && u.newer && UPD.told !== u.latest;   // 이 버전을 처음 알게 됐을 때 한 번만 알림
+  if (fresh) {
+    UPD.told = u.latest;
+    toast(`새 버전 v${u.latest}이 나왔어요`, 'good', { label: '업데이트', run: () => startUpdate(u) });
+  } else if (manual && u) {
+    if (u.error) toast('업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요', 'bad');
+    else if (u.newer) toast(`새 버전 v${u.latest}이 있어요`, 'good');
+    else toast(`최신 버전이에요 (v${u.latest})`);
+  }
+  return u;
+}
+if ($('#btnUpdCheck')) {
+  $('#btnUpdCheck').onclick = () => {
+    const u = UPD.info;
+    if (u && u.newer && !u.error) startUpdate(u);
+    else checkUpdate(true);
+  };
 }
 
 window.openFolderInCull = async folderPath => {
