@@ -513,7 +513,6 @@ window.NAI = (() => {
     });
     $('#btnNaiUndo').onclick = maskUndo;
     $('#btnNaiClearMask').onclick = () => { strokes = []; strokesRedo = []; redrawMask(); };
-    if ($('#btnNaiEyeMask')) $('#btnNaiEyeMask').onclick = addEyeMask;
 
     $('#naiStrength').oninput = e => { $('#vNaiStr').textContent = parseFloat(e.target.value).toFixed(2); };
     $('#naiScale').oninput = e => { $('#vNaiScale').textContent = parseFloat(e.target.value).toFixed(1); };
@@ -711,43 +710,6 @@ window.NAI = (() => {
       syncNaiSz();
     } else {
       window._updNaiBrushCur = () => updCur(null);
-    }
-  }
-
-  /* 두 눈 위에 마스크를 자동으로 칠함 (시선 · 눈 모양을 NAI로 다시 그릴 때).
-   * 얼굴 만지기와 같은 얼굴 인식 결과(눈 영역)를 쓰고, 못 찾으면 칠하지 않는다. */
-  let eyeMaskBusy = false;
-  async function addEyeMask() {
-    if (!APP.curPath || eyeMaskBusy) return;
-    if (activeCand) { toast('결과 비교 중에는 마스크를 칠할 수 없어요. 결과를 닫고 눌러 주세요'); return; }
-    eyeMaskBusy = true;
-    const path = APP.curPath;
-    try {
-      const r = await api('studio_deform_run', path, {}, 'preview', null);
-      if (path !== APP.curPath) return;
-      const zs = r && r.ok && r.fd_auto ? r.fd_zones : null;
-      const eyes = zs ? ['eye_l', 'eye_r'].map(n => zs[n]).filter(z => z && z.c && !z.guess) : [];
-      if (!eyes.length) {
-        toast('이 그림은 얼굴을 자동으로 찾지 못했어요. 눈 위를 붓으로 직접 칠해 주세요', 'bad');
-        return;
-      }
-      eyes.forEach(z => {
-        const ca = Math.cos(z.ang || 0), sa = Math.sin(z.ang || 0);
-        const half = z.rx * 0.75;
-        const pts = [];
-        for (let i = 0; i <= 6; i++) {
-          const t = -half + (2 * half * i) / 6;
-          pts.push([z.c[0] + t * ca, z.c[1] + t * sa]);
-        }
-        strokes.push({ pts, r: Math.max(z.ry * 0.95, z.rx * 0.45), erase: false });
-      });
-      strokesRedo = [];
-      redrawMask();
-      toast(`눈 ${eyes.length}곳에 마스크를 칠했어요. 빗나갔으면 붓으로 다듬어 주세요 (Ctrl+Z 취소)`, 'good');
-    } catch (err) {
-      toast('눈 마스크 오류: ' + (err && err.message ? err.message : err), 'bad');
-    } finally {
-      eyeMaskBusy = false;
     }
   }
 

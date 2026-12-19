@@ -2132,6 +2132,15 @@ class Api:
                 # 얼굴 부위 영역: 자동 인식 + 사용자가 자리를 맞춘 것. 비율 좌표라 어느 해상도에서나 같아요.
                 fd_auto = facedetail.auto_zones(L_prev, float(c['rgb_prev'].shape[1])) if isinstance(L_prev, np.ndarray) else None
                 fd_zones, fd_usable = facedetail.merge_zones(fd_auto, fd_cfg.get('zones'), c['size'][0], c['size'][1])
+                # 눈동자 자리는 그림에서 색으로 찾아요(원본 크기 기준, 한 번 찾으면 다시 안 찾음)
+                if 'u8_full' not in c:
+                    c['u8_full'] = np.ascontiguousarray(np.asarray(c['im_full'], np.uint8)[..., :3])
+                try:
+                    facedetail.find_pupils(fd_zones, fd_usable, c['u8_full'], c.setdefault('pupil_det', {}))
+                except Exception as e:
+                    _log_error('눈동자 찾기', e)
+                fd_miss = []
+                crown_skipped = False
                 head_center_px = None
                 shoulders_info = None
                 widen_warn = None
@@ -2171,6 +2180,13 @@ class Api:
                         out_rgb = rgb
                         if fd_on and fd_zones:
                             # 얼굴 만지기(부위별 세부 조정)를 가장 먼저: 영역 자리가 원본 그림 기준이라서
+                            # 그중에서도 눈동자 옮기기가 먼저(오려서 옮김) → 그다음 눈을 키우거나 옮기면 눈동자도 같이 따라가요
+                            pm = facedetail.pupil_moves(fd_zones, fd_usable, fd_cfg.get('t') or {}, float(c['size'][0]))
+                            if pm:
+                                import gaze
+                                out_rgb, fd_miss = gaze.apply(out_rgb, c['u8_full'], pm, fill=(str(cfg.get('iris_fill') or 'auto') != 'none'),
+                                                              quality=('bake' if is_bake else ('fast' if is_fast else 'preview')),
+                                                              cache=c.setdefault('gaze', {}))
                             out_rgb = facedetail.apply(out_rgb, fd_zones, fd_usable, fd_cfg.get('t') or {})
                         if face_on and L is not None:
                             import faceshape
@@ -2193,8 +2209,11 @@ class Api:
                                 center_fix=hc_fix,
                                 fill_fn=fill_fn_h,
                                 range_scale=head_range,
+                                crown_force=bool(cfg.get('head_top_force')),
+                                crown_thin_ok=True,
                             )
                             head_center_px = (hinfo or {}).get('center_px')
+                            crown_skipped = bool((hinfo or {}).get('crown_skipped'))
                             head_done = True
                         elif isinstance(L, np.ndarray):
                             fc0 = L[_hmod.FACE_OVAL_IDX].astype(np.float32).mean(0)
@@ -2263,6 +2282,8 @@ class Api:
                     widen_warn=widen_warn,
                     fd_zones=fd_zones,
                     fd_auto=bool(fd_auto),
+                    fd_miss=fd_miss,
+                    crown_skipped=crown_skipped,
                 )
         except Exception as e:
             _log_error('통합 체형·얼굴 변형', e)

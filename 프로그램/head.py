@@ -884,7 +884,7 @@ ANCHOR_V = 0.3
 MAX_HEAD, MAX_NECK, MAX_WIDEN = 0.15, 0.25, 0.15   # 슬라이더 안전 범위 (예전 프리셋 값도 여기서 잘림)
 
 
-def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, fill_fn=None, range_scale=1.8):
+def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, fill_fn=None, range_scale=1.8, crown_force=False, crown_thin_ok=False):
     """얼굴 중심(또는 직접 지정한 머리 핀 center_fix) 기준 오므리기 + 정수리 누르기.
     center_fix: [nx, ny] (이미지 가로 너비 기준 비율 좌표). 지정하면 얼굴 인식 실패 컷이나 치우친 머리도 원하는 중심으로 축소.
     range_scale: 1.0(기본 좁은 범위) ~ 3.0(포토샵 큰 브러쉬처럼 머리·목·어깨 경계까지 넓고 부드럽게 축소).
@@ -1000,8 +1000,21 @@ def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, f
     su, sv = du * g, dv * g
     # 위 끝이 화면에 잘린 그림은 정수리 누르기를 하지 않아요 (1.5.4·1.6.1 과 같음).
     # 잘린 머리를 아래로 누르면 위 끝은 화면에 붙어 있어야 하니 머리 옆 윤곽이 비스듬한 직선으로 꺾여요(1.3.1·1.8.7·1.8.8).
-    if crown > 0.001 and alpha is not None and (((alpha[0:2] > 0.5) & ((1 - t[0:2]) > 0.05)).sum() > 0.02 * fh):
-        crown = 0.0
+    # (2.7.6) 한장 편집에서는 두 경우에 위 테두리를 붙잡지 않고 눌러요. 빈자리를 AI 로 메우는 방식일 때만
+    # (메우지 않는 방식에서는 위 끝이 세로 줄무늬로 늘어져서 쓸 수 없음).
+    #  - crown_thin_ok: 머리카락 몇 가닥만 위 테두리에 닿은 그림(닿은 폭이 얼굴 높이의 30% 미만). 머리는 다 보이는데
+    #    가닥 때문에 '잘린 머리'로 쳐서 정수리 누르기가 아예 안 먹던 그림들.
+    #  - crown_force: 사용자가 '잘린 머리도 누르기'를 켰을 때. 정말 잘린 머리는 잘린 끝이 일자로 드러날 수 있어요.
+    crown_skipped = False
+    top_free = False
+    cut_n = float(((alpha[0:2] > 0.5) & ((1 - t[0:2]) > 0.05)).sum()) if alpha is not None else 0.0
+    if crown > 0.001 and cut_n > 0.02 * fh:
+        can = bool(fill) and available() and not _nofill()
+        if can and (crown_force or (crown_thin_ok and cut_n < 0.6 * fh)):
+            top_free = True
+        else:
+            crown = 0.0
+            crown_skipped = True
     if crown > 0.001:
         # 정수리 누르기: 이마선 위 머리카락(뜬 머리)을 아래로 더 눌러요. 머리숱이 높이 솟을수록 더 많이.
         tall = float(np.clip((v1 - fh) / (0.35 * fh), 0.5, 1.6))
@@ -1025,6 +1038,8 @@ def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, f
         for side, sl, dist_ in (('top', (slice(0, 2), slice(None)), yy), ('bottom', (slice(h - 2, h), slice(None)), h - 1 - yy),
                                 ('left', (slice(None), slice(0, 2)), xx), ('right', (slice(None), slice(w - 2, w)), w - 1 - xx)):
             if ((alpha[sl] > 0.5) & inf[sl]).sum() > 0.02 * fh:
+                if side == 'top' and top_free:
+                    continue                        # 잘린 머리도 누르기: 위 테두리를 붙잡지 않음
                 if side == 'top':
                     dmax = float(np.percentile(np.maximum(yy - py, 0)[: max(2, h // 2)], 99.5))
                     mgt = max(mg, 2.2 * dmax, 0.9 * float(top[1]))
@@ -1045,12 +1060,12 @@ def liquify(rgb, L, amount, alpha=None, fill=True, crown=0.0, center_fix=None, f
                 py = yy + (py - yy) * gate
         out = _composite(rgb.astype(np.float32), alpha, px.astype(np.float32), py.astype(np.float32), wm, fh,
                          tiled=(fill_fn is None), layer_alpha=lay_a, fill_fn=fill_fn)
-        return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), amount=round(1 - k, 3), fill=True)
+        return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), amount=round(1 - k, 3), fill=True, crown_skipped=crown_skipped, cut=cut_n / max(fh, 1.0))
     px = xx + (px - xx) * f
     py = yy + (py - yy) * f
     out = cv2.remap(rgb.astype(np.float32), px.astype(np.float32), py.astype(np.float32),
                     cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), a=float(a), b=float(b_up), amount=round(1 - k, 3))
+    return np.clip(out, 0, 1), dict(center=(float(cu), float(cv)), center_px=(float(fc_px[0]), float(fc_px[1])), a=float(a), b=float(b_up), amount=round(1 - k, 3), crown_skipped=crown_skipped)
 
 
 def _straight_edges(a_top, i, j, w):

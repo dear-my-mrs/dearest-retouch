@@ -33,6 +33,10 @@ SUBS = {
 # 눈꺼풀·입술 가운데 점은 가로로 넓게 퍼지게 (한 점만 볼록 튀어나오지 않고 선 전체가 활처럼 움직이도록)
 SUB_WIDE = {'eye_l_up': 2.0, 'eye_r_up': 2.0, 'eye_l_lo': 2.0, 'eye_r_lo': 2.0, 'lip_up': 1.9, 'lip_lo': 1.9}
 PARTS += [(n, '세부', 'sub', v[4]) for n, v in SUBS.items()]
+# 눈동자(iris): 눈 안에서 눈동자만 따로 옮김(시선). 변형이 아니라 오려서 옮기는 방식이라 gaze.py 가 처리해요.
+PUPILS = {'pupil_l': 'eye_l', 'pupil_r': 'eye_r'}
+PARTS += [('pupil_l', '눈동자', 'iris', 'pupil_r'), ('pupil_r', '눈동자', 'iris', 'pupil_l')]
+IRIS_MOVE = 1.2                  # 눈동자 옮기기 한계 = 눈동자 반지름의 1.2배
 KIND = {p[0]: p[2] for p in PARTS}
 PINCH = {'chin'}                 # 가로로 좁히기·넓히기(w)를 쓰는 부드러운 부위
 
@@ -152,6 +156,13 @@ def merge_zones(auto, user, w, h):
             zb = sub_zone(name, par) if par else {}
             if par and SUBS[name][0] in usable:
                 usable.add(name)
+        elif _kind == 'iris':
+            # 눈동자: 여기서는 눈 가운데에 임시로 둠(쓸 수 없음). 그림에서 찾은 자리는 find_pupils 가 채워요.
+            par = out.get(PUPILS[name])
+            zb = {}
+            if par:
+                r = max(0.004, 0.3 * float(par['rx']))
+                zb = dict(c=[float(par['c'][0]), float(par['c'][1])], rx=r, ry=r, ang=float(par.get('ang', 0.0) or 0.0), guess=True)
         else:
             zb = dict(base.get(name) or {})
         zu = (user or {}).get(name)
@@ -161,21 +172,68 @@ def merge_zones(auto, user, w, h):
                           rx=max(0.004, float(zu.get('rx', zb.get('rx', 0.03)))),
                           ry=max(0.004, float(zu.get('ry', zb.get('ry', 0.03)))),
                           ang=float(zu.get('ang', zb.get('ang', 0.0)) or 0.0), user=True)
+                if _kind == 'iris':
+                    zb['ry'] = zb['rx']
                 usable.add(name)
             except Exception:
                 pass
-        elif _kind != 'sub' and auto and name in auto:
+        elif _kind not in ('sub', 'iris') and auto and name in auto:
             usable.add(name)
         if zb:
             out[name] = zb
     return out, usable
 
 
+def find_pupils(zones, usable, full_u8, cache=None):
+    """눈동자 자리를 그림에서 찾아 zones 에 채움(사용자가 직접 맞춘 눈동자는 그대로). 못 찾은 눈동자는 임시 자리(guess)로 남아요.
+    full_u8: 원본 크기 그림. cache: 같은 눈 영역이면 다시 찾지 않게 하는 사전."""
+    import gaze
+    w = float(full_u8.shape[1])
+    for name, par in PUPILS.items():
+        z, pz = zones.get(name), zones.get(par)
+        if not z or not pz or z.get('user') or par not in usable:
+            continue
+        key = (par, round(pz['c'][0], 4), round(pz['c'][1], 4), round(pz['rx'], 4), round(pz['ry'], 4), round(float(pz.get('ang', 0.0) or 0.0), 3))
+        det = cache.get(key) if cache is not None else None
+        if det is None:
+            try:
+                det = gaze.detect(full_u8, (pz['c'][0] * w, pz['c'][1] * w), pz['rx'] * w, pz['ry'] * w, float(pz.get('ang', 0.0) or 0.0)) or False
+            except Exception:
+                det = False
+            if cache is not None:
+                cache[key] = det
+        if det:
+            r = float(det[1]) / w
+            zones[name] = dict(c=[float(det[0][0]) / w, float(det[0][1]) / w], rx=r, ry=r, ang=float(pz.get('ang', 0.0) or 0.0))
+            usable.add(name)
+    return zones, usable
+
+
+def pupil_moves(zones, usable, tmap, w):
+    """눈동자 옮기기 값 → gaze.apply 에 넘길 목록 [(이름, c, r, (dx, dy))] (원본 픽셀)"""
+    moves = []
+    for name in PUPILS:
+        t = clean_t((tmap or {}).get(name), name)
+        z = (zones or {}).get(name)
+        if t is None or z is None or name not in usable:
+            continue
+        r = float(z['rx']) * w
+        dx, dy = t['dx'] * w, t['dy'] * w
+        dn = math.hypot(dx, dy)
+        lim = IRIS_MOVE * r
+        if dn > lim:
+            dx, dy = dx * lim / dn, dy * lim / dn
+        ang = float(z.get('ang', 0.0) or 0.0)
+        ca, sa = math.cos(ang), math.sin(ang)
+        moves.append((name, (z['c'][0] * w, z['c'][1] * w), r, (dx * ca - dy * sa, dx * sa + dy * ca)))
+    return moves
+
+
 def clean_t(t, name=None):
     """한 부위의 변형 값을 안전 범위로. 아무 변화도 없으면 None."""
     if not isinstance(t, dict):
         return None
-    if name is not None and KIND.get(name) in ('soft', 'sub'):
+    if name is not None and KIND.get(name) in ('soft', 'sub', 'iris'):
         t = dict(dx=t.get('dx', 0), dy=t.get('dy', 0), w=t.get('w', 0) if name in PINCH else 0)
 
     def f(k, lo, hi):
@@ -208,6 +266,8 @@ def apply(rgb, zones, usable, tmap):
         if t is None or z is None or name not in usable:
             continue
         kind = KIND.get(name, 'rigid')
+        if kind == 'iris':                          # 눈동자는 gaze.py 가 먼저 옮겨 둠
+            continue
         c = np.array([z['c'][0] * w, z['c'][1] * w], np.float32)
         rx, ry = max(2.0, z['rx'] * w), max(2.0, z['ry'] * w)
         rmax = max(rx, ry)

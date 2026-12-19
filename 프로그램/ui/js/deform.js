@@ -45,10 +45,14 @@ window.DEFORM = (() => {
     bg_desat: 0,
     erase: false,
     fill_mode: 'lama',        // 'lama' | 'nai' | 'none'(메우지 않음: 배경째 당김)
+    iris_fill: 'auto',        // 눈동자를 옮긴 빈자리: 'auto'(AI 로 메움) | 'none'(메우지 않음, 직접 칠하기)
+    head_top_force: false,    // 머리 위가 화면에 잘린 그림에서도 정수리 누르기
     fd: null,                 // 얼굴 만지기: { t: {부위: 변형}, zones: {부위: 직접 맞춘 자리} }
   };
 
   let cfg = Object.assign({}, DEFAULTS, { fd: { t: {}, zones: {} } });
+  let crownSkipped = false;   // 서버가 알려 줌: 머리 위가 잘려서 정수리 누르기가 적용되지 않았음
+  let fdMiss = [];            // 서버가 알려 줌: 옮기려 했지만 눈동자를 오려 내지 못한 쪽
 
   function hasActiveDeform() {
     if (cfg.erase) return true;
@@ -87,6 +91,7 @@ window.DEFORM = (() => {
     setRng('#dfHeadRange', '#vDfHeadRange', cfg.head_range, Math.round(cfg.head_range * 100) + '%');
     setRng('#dfHeadTop', '#vDfHeadTop', cfg.head_top, Math.round(cfg.head_top * 100) + '%');
     if ($('#dfHeadSub')) $('#dfHeadSub').classList.toggle('hidden', cfg.head_amt <= 0.001 && !cfg.head_c);
+    syncCrownNote();
 
     setRng('#dfWidenAmt', '#vDfWidenAmt', cfg.widen_amt, Math.round(cfg.widen_amt * 1000) / 10 + '%');
     if ($('#dfWidenSplit')) $('#dfWidenSplit').checked = !!cfg.widen_split;
@@ -116,6 +121,29 @@ window.DEFORM = (() => {
     renderPins();
   }
 
+  /* 정수리 누르기가 적용되지 않는 그림(머리 위가 화면에 잘림)이면 그 사실과, 그래도 누르는 스위치를 보여 줌 */
+  function syncCrownNote() {
+    const box = $('#dfCrownBox');
+    if (!box) return;
+    const on = cfg.head_amt > 0.001 && cfg.head_top > 0.001;
+    const show = on && (crownSkipped || cfg.head_top_force);
+    box.classList.toggle('hidden', !show);
+    if ($('#dfHeadTopForce')) {
+      $('#dfHeadTopForce').checked = !!cfg.head_top_force;
+      const lab = $('#dfHeadTopForce').closest('label');
+      if (lab) lab.classList.toggle('hidden', cfg.fill_mode === 'none' && !cfg.head_top_force);
+    }
+    const note = $('#dfCrownNote');
+    if (!note) return;
+    if (cfg.fill_mode === 'none') {
+      note.textContent = '머리가 위 테두리에 닿은 그림은, 빈 배경을 메우지 않는 방식에서는 정수리를 누를 수 없습니다. 아래 [빈 배경 메우기]를 LaMa나 NAI로 바꿔 주세요.';
+    } else if (cfg.head_top_force) {
+      note.textContent = '머리 위가 화면에 잘린 그림에서도 정수리를 누릅니다. 머리 위 끝이 일자로 드러나 보이면 꺼 주세요.';
+    } else {
+      note.textContent = '머리 위가 화면에 잘린 그림이라 정수리 누르기는 적용되지 않았습니다. 그래도 누르려면 아래를 켜 주세요.';
+    }
+  }
+
   function updateButtons(notify = true) {
     const dirty = hasActiveDeform();
     const brushDirty = !!(window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty());
@@ -131,6 +159,8 @@ window.DEFORM = (() => {
   function init(st) {
     const savedFill = st && st.ui && st.ui.df_fill_mode;
     if (savedFill === 'lama' || savedFill === 'nai' || savedFill === 'none') cfg.fill_mode = savedFill;
+    const savedIris = st && st.ui && st.ui.df_iris_fill;
+    if (savedIris === 'auto' || savedIris === 'none') cfg.iris_fill = savedIris;
     const bindSlider = (id, key, defVal, onAfter) => {
       const el = $(id);
       if (!el) return;
@@ -208,6 +238,22 @@ window.DEFORM = (() => {
         cfg.fill_mode = e.target.value || 'lama';
         uiSave('df_fill_mode', cfg.fill_mode);
         syncUIFromCfg();
+        requestPreview('preview');
+      };
+    }
+    if ($('#dfHeadTopForce')) {
+      $('#dfHeadTopForce').onchange = e => {
+        fdPushUndo();
+        cfg.head_top_force = !!e.target.checked;
+        syncUIFromCfg();
+        requestPreview('preview');
+      };
+    }
+    if ($('#dfIrisFill')) {
+      $('#dfIrisFill').onchange = e => {
+        cfg.iris_fill = e.target.value === 'none' ? 'none' : 'auto';
+        uiSave('df_iris_fill', cfg.iris_fill);
+        syncFdPanel();
         requestPreview('preview');
       };
     }
@@ -348,11 +394,16 @@ window.DEFORM = (() => {
     mouth_cr: { g: 'mouth', kind: 'sub', parent: 'mouth', pair: 'mouth_cl', side: 'r', label: '입꼬리' },
     lip_up: { g: 'mouth', kind: 'sub', parent: 'mouth', label: '윗입술' },
     lip_lo: { g: 'mouth', kind: 'sub', parent: 'mouth', label: '아랫입술' },
+    // 눈동자(iris): 눈 안에서 눈동자만 오려서 옮김(시선). 양쪽 같이 = 같은 방향으로
+    pupil_l: { g: 'eye', kind: 'iris', parent: 'eye_l', pair: 'pupil_r', side: 'l', label: '눈동자' },
+    pupil_r: { g: 'eye', kind: 'iris', parent: 'eye_r', pair: 'pupil_l', side: 'r', label: '눈동자' },
   };
   const FD_ORDER = ['cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r',
-    'lip_up', 'lip_lo', 'mouth_cl', 'mouth_cr',
+    'pupil_l', 'pupil_r', 'lip_up', 'lip_lo', 'mouth_cl', 'mouth_cr',
     'eye_l_up', 'eye_l_lo', 'eye_l_in', 'eye_l_out', 'eye_r_up', 'eye_r_lo', 'eye_r_in', 'eye_r_out'];
-  const fdSoft = name => FD[name].kind !== 'rigid';       // 옮기기만 되는 부위 (턱·볼·세부 점)
+  const fdSoft = name => FD[name].kind !== 'rigid';       // 옮기기만 되는 부위 (턱·볼·세부 점·눈동자)
+  const fdSmall = name => FD[name].kind === 'sub' || FD[name].kind === 'iris';   // 그 부위 탭에서만 보이는 작은 것
+  const PUPILS = ['pupil_l', 'pupil_r'];
   const EYES = ['eye_l', 'eye_r'], BROWS = ['brow_l', 'brow_r'], JAWS = ['jaw_l', 'jaw_r'], CHEEKS = ['cheek_l', 'cheek_r'];
   // k: s 크기 · w 가로 · h 세로 · rot 기울기 · dx 좌우 · dy 위아래.  sign -1 = 슬라이더 +가 위쪽
   const FD_GROUPS = {
@@ -369,6 +420,8 @@ window.DEFORM = (() => {
       { zs: ['eye_l_out', 'eye_r_out'], k: 'dy', label: '눈꼬리 높이', sign: -1, hint: '− 내림 / + 올림' },
       { zs: ['eye_l_up', 'eye_r_up'], k: 'dy', label: '윗눈꺼풀', sign: -1, hint: '− 내림 / + 올림' },
       { zs: ['eye_l_lo', 'eye_r_lo'], k: 'dy', label: '아랫눈꺼풀', hint: '− 올림 / + 내림' },
+      { zs: PUPILS, k: 'dx', par: true, label: '눈동자 좌우', hint: '− 왼쪽 / + 오른쪽', head: '눈동자 옮기기 (화면의 눈동자 동그라미를 끌어도 됩니다)' },
+      { zs: PUPILS, k: 'dy', par: true, label: '눈동자 위아래', sign: -1, hint: '− 아래 / + 위' },
     ],
     brow: [
       { zs: BROWS, k: 'dy', label: '높이', sign: -1 },
@@ -441,6 +494,7 @@ window.DEFORM = (() => {
   function fdLim(name) {
     const z = fdZones && fdZones[name];
     if (!z) return 0;
+    if (FD[name].kind === 'iris') return 1.2 * z.rx;       // 눈동자: 반지름의 1.2배까지
     return (fdSoft(name) ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
   }
   function fdPutT(name, t) {
@@ -457,7 +511,9 @@ window.DEFORM = (() => {
     const pair = FD[name].pair;
     if (!pair || !fdLink) return;
     const t = fdT(name);
-    fdPutT(pair, { dx: -t.dx, dy: t.dy, s: t.s, w: t.w, h: t.h, rot: -t.rot });
+    // 눈동자는 양쪽이 같은 방향으로(시선), 나머지는 좌우 대칭으로
+    const par = FD[name].kind === 'iris';
+    fdPutT(pair, { dx: par ? t.dx : -t.dx, dy: t.dy, s: t.s, w: t.w, h: t.h, rot: -t.rot });
   }
   function fdPushUndo() {
     fdUndo.push(JSON.stringify(cfg));
@@ -467,8 +523,8 @@ window.DEFORM = (() => {
     if (window.BRUSH && window.BRUSH.clearRedo) window.BRUSH.clearRedo();
   }
   function dfRestore(json) {
-    const keepFill = cfg.fill_mode;
-    cfg = Object.assign({}, DEFAULTS, JSON.parse(json), { fill_mode: keepFill });
+    const keepFill = cfg.fill_mode, keepIris = cfg.iris_fill;
+    cfg = Object.assign({}, DEFAULTS, JSON.parse(json), { fill_mode: keepFill, iris_fill: keepIris });
     if (!cfg.fd) cfg.fd = fdFresh({});
     Object.keys(cfg.fd.zones).forEach(n => { if (fdZones) fdZones[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
     if (fdZones && Object.keys(fdZones).some(n => fdZones[n].user && !cfg.fd.zones[n])) { fdZones = null; ensureZones(); }
@@ -564,7 +620,7 @@ window.DEFORM = (() => {
   }
   function fdRowSign(row, name) {
     let sg = row.sign || 1;
-    if (row.zs.length === 2) {
+    if (row.zs.length === 2 && !row.par) {
       const left = FD[name].side === 'l';
       if (row.k === 'dx') sg *= left ? -1 : 1;      // + = 바깥으로(벌림)
       if (row.k === 'rot') sg *= left ? 1 : -1;     // + = 바깥쪽 끝이 올라감
@@ -666,6 +722,25 @@ window.DEFORM = (() => {
       $('#btnDfFdGo').classList.toggle('btn-pin-on', pinMode === 'face');
       $('#btnDfFdGo').textContent = pinMode === 'face' ? '직접 만지기 끝내기' : '화면에서 직접 만지기';
     }
+    const irisBox = $('#dfFdIrisBox');
+    if (irisBox) {
+      irisBox.classList.toggle('hidden', fdGroup !== 'eye');
+      if ($('#dfIrisFill')) $('#dfIrisFill').value = cfg.iris_fill === 'none' ? 'none' : 'auto';
+      const note = $('#dfIrisNote');
+      if (note) {
+        const lost = PUPILS.filter(n => fdZones && fdZones[n] && !fdUsable(n));
+        const sideTxt = a => (a.length === 2 ? '양쪽' : (FD[a[0]].side === 'l' ? '그림 왼쪽' : '그림 오른쪽'));
+        if (fdZones && fdAuto && lost.length) {
+          note.textContent = `${sideTxt(lost)} 눈동자를 자동으로 찾지 못했습니다. [화면에서 직접 만지기] → 위쪽 [자리 맞추기]를 켜고 '눈동자' 동그라미를 눈동자에 딱 맞게 올려 주세요.`;
+        } else if (fdMiss.length) {
+          note.textContent = `${sideTxt(fdMiss)} 눈동자를 오려 내지 못해 옮기지 않았습니다. [자리 맞추기]로 '눈동자' 동그라미를 눈동자에 딱 맞게 맞춰 주세요.`;
+        } else if (cfg.iris_fill === 'none') {
+          note.textContent = '원래 눈동자가 그대로 남습니다. [캔버스에 반영] 후 위쪽 [브러쉬] 탭에서 흰자를 직접 칠해 주세요.';
+        } else {
+          note.textContent = '눈동자만 오려서 옮기고, 있던 자리는 흰자로 메웁니다. 메운 자리가 어색하면 [메우지 않음]으로 바꿔 직접 칠해 주세요.';
+        }
+      }
+    }
     const hint = $('#dfFdHint');
     if (hint) {
       if (fdZones && !fdAuto && !Object.keys(cfg.fd.zones).length) {
@@ -673,7 +748,7 @@ window.DEFORM = (() => {
       } else if (pinMode === 'face' && fdPlace) {
         hint.textContent = '자리 맞추기: 동그라미를 끌어 부위 위에 올리고, 둘레의 점으로 크기를 맞춥니다. 그림은 바뀌지 않습니다.';
       } else {
-        hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있습니다. 더블클릭하면 그 부위만 되돌립니다.';
+        hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있고, 눈동자 동그라미를 끌면 시선이 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.';
       }
     }
     if ($('#btnDfFdPlace')) {
@@ -708,12 +783,13 @@ window.DEFORM = (() => {
       if (!g) return;
       const P = FD[name];
       const z = fdZones[name];
-      const isSub = P.kind === 'sub';
-      // 세부 점은 그 부위(눈 · 입) 탭을 보고 있을 때만 띄움 (화면이 점으로 뒤덮이지 않게)
+      const isSub = fdSmall(name);
+      const isIris = P.kind === 'iris';
+      // 세부 점 · 눈동자는 그 부위(눈 · 입) 탭을 보고 있을 때만 띄움 (화면이 점으로 뒤덮이지 않게)
       if (isSub && P.g !== fdGroup) return;
       const sel = fdSel === name;
       const pairSel = !sel && fdLink && !fdPlace && fdSel && FD[fdSel].pair === name;
-      const cls = ['fz', isSub ? 'soft sub' : P.kind, sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
+      const cls = ['fz', isIris ? 'soft sub iris' : (isSub ? 'soft sub' : P.kind), sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
       const deg = g.ang * 180 / Math.PI;
       const rx = g.rx * K, ry = g.ry * K;
       const side = P.side ? (P.side === 'l' ? ' (왼쪽)' : ' (오른쪽)') : '';
@@ -732,7 +808,7 @@ window.DEFORM = (() => {
         }
       } else {
         html += `<circle class="fz-ring-sh" r="${f(rx)}"/><circle class="fz-ring" r="${f(rx)}"/>` +
-          `<circle class="fz-hit" data-h="body" r="${f(isSub ? 8 * u : Math.max(rx * 0.4, 11 * u))}"/>` +
+          `<circle class="fz-hit" data-h="body" r="${f(isIris ? Math.max(rx * 0.85, 8 * u) : (isSub ? 8 * u : Math.max(rx * 0.4, 11 * u)))}"/>` +
           `<circle class="fz-dot" r="${f((isSub ? 4 : 5.5) * u)}"/>`;
         if (sel && fdPlace) html += `<circle class="fz-h" data-h="s" cx="${f(rx)}" cy="0" r="${hr}"><title>범위</title></circle>`;
       }
@@ -756,7 +832,9 @@ window.DEFORM = (() => {
     fdSelect(name);
     if (!fdPlace && z.guess && !z.user) {
       renderPins();
-      toast('얼굴을 자동으로 못 찾은 그림이에요. 위쪽 [자리 맞추기]를 켜고 동그라미를 부위 위에 먼저 올려 주세요');
+      toast(FD[name].kind === 'iris' && fdAuto
+        ? '눈동자를 자동으로 못 찾았어요. 위쪽 [자리 맞추기]를 켜고 이 동그라미를 눈동자에 딱 맞게 올려 주세요'
+        : '얼굴을 자동으로 못 찾은 그림이에요. 위쪽 [자리 맞추기]를 켜고 동그라미를 부위 위에 먼저 올려 주세요');
       return true;
     }
     const g0 = fdGeom(name, fdPlace);
@@ -1072,9 +1150,9 @@ window.DEFORM = (() => {
   }
 
   function resetSliders(triggerPreview = true) {
-    const keepFill = cfg.fill_mode;
+    const keepFill = cfg.fill_mode, keepIris = cfg.iris_fill;
     const keepZones = (cfg.fd && cfg.fd.zones) || {};      // 직접 맞춘 부위 자리는 수치를 되돌려도 남김
-    cfg = Object.assign({}, DEFAULTS, { fill_mode: keepFill, fd: fdFresh(keepZones) });
+    cfg = Object.assign({}, DEFAULTS, { fill_mode: keepFill, iris_fill: keepIris, fd: fdFresh(keepZones) });
     fdUndo = [];
     dfRedo = [];
     previewUrl = '';
@@ -1129,6 +1207,7 @@ window.DEFORM = (() => {
     natW = 0; natH = 0;
     if (cfg.fd) cfg.fd.zones = {};
     fdZones = null; fdAuto = false; fdSel = null; fdDrag = null;
+    crownSkipped = false; fdMiss = [];
     resetSliders(false);
     if (!path) {
       baseUrl = '';
@@ -1194,6 +1273,14 @@ window.DEFORM = (() => {
         natH = r.h;
       }
       if (r.head_c) autoHeadC = r.head_c;
+      {
+        const miss = Array.isArray(r.fd_miss) ? r.fd_miss.filter(n => FD[n]) : [];
+        const changed = miss.join() !== fdMiss.join() || crownSkipped !== !!r.crown_skipped;
+        if (miss.length && miss.join() !== fdMiss.join()) toast('눈동자를 오려 내지 못해 옮기지 않았어요. [자리 맞추기]로 눈동자 동그라미를 맞춰 주세요');
+        fdMiss = miss;
+        crownSkipped = !!r.crown_skipped;
+        if (changed) { syncCrownNote(); syncFdPanel(); }
+      }
       if (r.sh) autoSh = r.sh;
       shUnsure = !!r.sh_unsure;
 

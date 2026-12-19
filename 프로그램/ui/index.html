@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=276">
+<link rel="stylesheet" href="styles.css?v=277">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -1008,8 +1008,6 @@
                   <span class="dock-sep"></span>
                   <button class="btn btn-sm btn-ghost" id="btnNaiUndo" data-tip="마지막 획 취소 (Ctrl+Z)">취소</button>
                   <button class="btn btn-sm btn-ghost" id="btnNaiClearMask" data-tip="마스크 전체 비우기">비우기</button>
-                  <span class="dock-sep"></span>
-                  <button class="btn btn-sm btn-ghost" id="btnNaiEyeMask" data-tip="얼굴을 찾아 두 눈 위에 마스크를 칠합니다. 시선이나 눈 모양을 다시 그릴 때: 눈 마스크 → 오른쪽 [+ 시선] → 생성">눈 마스크</button>
                 </div>
 
                 <div class="row hidden" id="deformToolsRow">
@@ -1227,7 +1225,6 @@
                   <div class="tag-pills" id="naiQuickTags">
                     <span class="tag-pill" data-tag="handsome face, sharp jawline">+ 얼굴</span>
                     <span class="tag-pill" data-tag="beautiful detailed eyes, clear pupils">+ 눈</span>
-                    <span class="tag-pill" data-tag="looking at viewer, eye contact" data-tip="시선이 애매할 때: 눈에 마스크를 칠하고 이 태그를 넣어 생성하면 나를 보는 눈으로 다시 그립니다">+ 시선 (나를 봄)</span>
                     <span class="tag-pill" data-tag="correct anatomy, 5 fingers, neat hand">+ 손</span>
                     <span class="tag-pill" data-tag="clean lineart, smooth skin, no artifacts">+ 선·피부</span>
                     <span class="tag-pill" data-tag="natural mouth, closed mouth">+ 입</span>
@@ -1323,6 +1320,13 @@
                       <div class="sl-head"><span>정수리 누르기</span><span class="sl-val" id="vDfHeadTop">5%</span></div>
                       <input type="range" id="dfHeadTop" min="0" max="0.45" step="0.01" value="0.05">
                     </div>
+                    <div id="dfCrownBox" class="hidden">
+                      <div class="tiny" id="dfCrownNote" style="margin:2px 0 4px;"></div>
+                      <label class="set-row sw-line" style="padding:2px 0;">
+                        <span>잘린 머리도 누르기</span>
+                        <input type="checkbox" class="sw-inp" id="dfHeadTopForce">
+                      </label>
+                    </div>
                   </div>
 
                   <div class="sl-row">
@@ -1405,11 +1409,21 @@
                     </div>
                   </div>
                   <div id="dfFdRows" class="mt-4"></div>
+                  <div id="dfFdIrisBox" class="hidden">
+                    <div class="sl-row">
+                      <div class="sl-head"><span>눈동자가 있던 자리</span></div>
+                      <select id="dfIrisFill">
+                        <option value="auto">자동으로 메우기 (로컬 LaMa AI)</option>
+                        <option value="none">메우지 않음 (직접 칠하기)</option>
+                      </select>
+                    </div>
+                    <div class="tiny" id="dfIrisNote" style="margin-top:4px;"></div>
+                  </div>
                   <div class="row mt-4" style="gap:6px;">
                     <button class="btn btn-sm" style="flex:1" id="btnDfFdGo" data-tip="화면에서 부위를 직접 잡고 끌어서 만지기">화면에서 직접 만지기</button>
                     <button class="btn btn-sm btn-ghost" id="btnDfFdResetPart" disabled>이 부위 되돌리기</button>
                   </div>
-                  <div class="tiny mt-6" id="dfFdHint">부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있습니다. 더블클릭하면 그 부위만 되돌립니다.</div>
+                  <div class="tiny mt-6" id="dfFdHint">부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있고, 눈동자 동그라미를 끌면 시선이 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.</div>
                 </div>
               </div>
 
@@ -2520,15 +2534,15 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=276"></script>
-<script src="js/output.js?v=276"></script>
-<script src="js/cull.js?v=276"></script>
-<script src="js/deform.js?v=276"></script>
-<script src="js/liquify.js?v=276"></script>
-<script src="js/brush.js?v=276"></script>
-<script src="js/nai.js?v=276"></script>
-<script src="js/retouch.js?v=276"></script>
-<script src="js/crop.js?v=276"></script>
-<script src="js/review.js?v=276"></script>
+<script src="js/core.js?v=277"></script>
+<script src="js/output.js?v=277"></script>
+<script src="js/cull.js?v=277"></script>
+<script src="js/deform.js?v=277"></script>
+<script src="js/liquify.js?v=277"></script>
+<script src="js/brush.js?v=277"></script>
+<script src="js/nai.js?v=277"></script>
+<script src="js/retouch.js?v=277"></script>
+<script src="js/crop.js?v=277"></script>
+<script src="js/review.js?v=277"></script>
 </body>
 </html>
