@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=275">
+<link rel="stylesheet" href="styles.css?v=276">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -1008,6 +1008,8 @@
                   <span class="dock-sep"></span>
                   <button class="btn btn-sm btn-ghost" id="btnNaiUndo" data-tip="마지막 획 취소 (Ctrl+Z)">취소</button>
                   <button class="btn btn-sm btn-ghost" id="btnNaiClearMask" data-tip="마스크 전체 비우기">비우기</button>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnNaiEyeMask" data-tip="얼굴을 찾아 두 눈 위에 마스크를 칠합니다. 시선이나 눈 모양을 다시 그릴 때: 눈 마스크 → 오른쪽 [+ 시선] → 생성">눈 마스크</button>
                 </div>
 
                 <div class="row hidden" id="deformToolsRow">
@@ -1225,6 +1227,7 @@
                   <div class="tag-pills" id="naiQuickTags">
                     <span class="tag-pill" data-tag="handsome face, sharp jawline">+ 얼굴</span>
                     <span class="tag-pill" data-tag="beautiful detailed eyes, clear pupils">+ 눈</span>
+                    <span class="tag-pill" data-tag="looking at viewer, eye contact" data-tip="시선이 애매할 때: 눈에 마스크를 칠하고 이 태그를 넣어 생성하면 나를 보는 눈으로 다시 그립니다">+ 시선 (나를 봄)</span>
                     <span class="tag-pill" data-tag="correct anatomy, 5 fingers, neat hand">+ 손</span>
                     <span class="tag-pill" data-tag="clean lineart, smooth skin, no artifacts">+ 선·피부</span>
                     <span class="tag-pill" data-tag="natural mouth, closed mouth">+ 입</span>
@@ -2517,15 +2520,15 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=275"></script>
-<script src="js/output.js?v=275"></script>
-<script src="js/cull.js?v=275"></script>
-<script src="js/deform.js?v=275"></script>
-<script src="js/liquify.js?v=275"></script>
-<script src="js/brush.js?v=275"></script>
-<script src="js/nai.js?v=275"></script>
-<script src="js/retouch.js?v=275"></script>
-<script src="js/crop.js?v=275"></script>
-<script src="js/review.js?v=275"></script>
+<script src="js/core.js?v=276"></script>
+<script src="js/output.js?v=276"></script>
+<script src="js/cull.js?v=276"></script>
+<script src="js/deform.js?v=276"></script>
+<script src="js/liquify.js?v=276"></script>
+<script src="js/brush.js?v=276"></script>
+<script src="js/nai.js?v=276"></script>
+<script src="js/retouch.js?v=276"></script>
+<script src="js/crop.js?v=276"></script>
+<script src="js/review.js?v=276"></script>
 </body>
 </html>
