@@ -35,6 +35,8 @@ window.RETOUCH = (() => {
   let eyeBrushShowMask = true;
   let eyeBrushPainting = false;
   let eyeBrushStrokes = []; // 현재 장의 브러쉬 획 배열
+  let eyeBrushRedo = [];    // 취소한 획 (다시 실행용)
+  let eyeBrushRedoPath = '';
   let lastCursorPos = null;
   let curPer = {};
   let autoHeadC = null;     // [nx, ny] (이미지 너비 기준)
@@ -819,7 +821,8 @@ window.RETOUCH = (() => {
     if (!APP.curPath) return;
     const list = ((curPer && curPer.eye_brush) ? curPer.eye_brush.slice() : []);
     if (!list.length) return;
-    list.pop();
+    if (eyeBrushRedoPath !== APP.curPath) { eyeBrushRedo = []; eyeBrushRedoPath = APP.curPath; }
+    eyeBrushRedo.push(list.pop());
     eyeBrushStrokes = list;
     const next = Object.assign({}, curPer);
     if (list.length) {
@@ -829,6 +832,14 @@ window.RETOUCH = (() => {
       delete next.eye_brush_char;
     }
     await savePer(next);
+  }
+
+  async function redoEyeBrush() {
+    if (!APP.curPath || eyeBrushRedoPath !== APP.curPath || !eyeBrushRedo.length) return;
+    const list = ((curPer && curPer.eye_brush) ? curPer.eye_brush.slice() : []);
+    list.push(eyeBrushRedo.pop());
+    eyeBrushStrokes = list;
+    await savePer(Object.assign({}, curPer, { eye_brush: list }));
   }
 
   function updateEyeBrushCursor(e = null, forceErase = false) {
@@ -1073,6 +1084,7 @@ window.RETOUCH = (() => {
         eyeBrushStrokes = ((curPer && curPer.eye_brush) ? curPer.eye_brush.slice() : []);
         curStroke = { pts: [pt], r: rNorm, erase: isErase };
         eyeBrushStrokes.push(curStroke);
+        eyeBrushRedo = [];
         eyeBrushPainting = true;
         updateEyeBrushCursor(e, isErase);
         redrawEyeBrushCanvas();
@@ -1307,7 +1319,8 @@ window.RETOUCH = (() => {
 
   function onKeyDown(e) {
     if (pinMode === 'eye_brush') {
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undoEyeBrush(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redoEyeBrush(); else undoEyeBrush(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redoEyeBrush(); return; }
       if (e.code === 'Escape') {
         e.preventDefault();
         pinMode = null;

@@ -1446,7 +1446,7 @@ kbd.mac-kbd {
 /* ================= Drag & Drop Overlay ================= */
 .drop-ov {
   position: fixed; inset: 8px; z-index: 98;
-  background: rgba(0, 122, 255, 0.11); backdrop-filter: blur(5px);
+  background: rgba(0, 122, 255, 0.13);
   border: 2px dashed var(--accent); border-radius: 14px;
   display: none; place-items: center; pointer-events: none;
   animation: dropFadeIn 0.14s ease;

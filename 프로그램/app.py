@@ -360,6 +360,45 @@ class Api:
         self._write_settings()
         return self._sources_view()
 
+    def drop_take(self, names=None):
+        """화면에 놓인 파일·폴더의 실제 경로를 꺼낸다 (화면의 drop 리스너가 부름)."""
+        try:
+            from webview.dom import _dnd_state
+        except Exception:
+            return []
+        if not _dnd_state.get('num_listeners'):
+            _dnd_state['num_listeners'] = 1          # 0이면 pywebview가 놓인 경로를 버림 (다음 번부터라도 받게)
+        want = max(1, len(names or []))
+        box = _dnd_state.setdefault('paths', [])
+        end = time.time() + 1.5
+        while len(box) < want and time.time() < end:
+            time.sleep(0.02)
+        if len(box) < want:
+            time.sleep(0.05)
+        items = []
+        while box:
+            try:
+                items.append(box.pop(0))
+            except IndexError:
+                break
+        import urllib.parse
+        out, seen = [], set()
+        for it in items:
+            p = it[1] if isinstance(it, (tuple, list)) and len(it) >= 2 else it
+            if not p:
+                continue
+            p = str(p)
+            if not os.path.exists(p):
+                q = urllib.parse.unquote(p)
+                if os.path.exists(q):
+                    p = q
+            k = os.path.normcase(os.path.normpath(p))
+            if k in seen:
+                continue
+            seen.add(k)
+            out.append(p)
+        return out
+
     def add_paths(self, paths, recursive=True):
         for p in paths or []:
             p = os.path.normpath(p)
@@ -3251,7 +3290,6 @@ def main():
     _crash_log()
     _app_identity()
     import webview
-    from webview.dom import DOMEventHandler
     api = Api()
     win = webview.create_window(
         '보정 작업실',
@@ -3268,35 +3306,15 @@ def main():
     )
     api._win = win
 
-    def on_drop(e):
-        try:
-            from webview.dom import _dnd_state
-            files = (e or {}).get('dataTransfer', {}).get('files', []) or []
-            paths = [f.get('pywebviewFullPath') for f in files if isinstance(f, dict) and f.get('pywebviewFullPath')]
-            if not paths:
-                # WebView2 postMessageWithAdditionalObjects('FilesDropped') 타이밍 지연 / 특수문자 불일치 폴백
-                for _ in range(4):
-                    if _dnd_state.get('paths'):
-                        break
-                    time.sleep(0.03)
-                leftover = list(_dnd_state.get('paths') or [])
-                if leftover:
-                    _dnd_state['paths'].clear()
-                    import urllib.parse
-                    paths = [urllib.parse.unquote(item[1]) for item in leftover if len(item) >= 2 and item[1]]
-            api._push('onDropped', paths)
-        except Exception as ex:
-            _log_error('드래그앤드롭', ex)
-            api._push('onDropped', [])
-
-    def _bind_drop(w):
-        try:
-            noop = lambda e: None
-            w.dom.document.events.dragenter += DOMEventHandler(noop, True, False)
-            w.dom.document.events.dragover += DOMEventHandler(noop, True, False, debounce=500)
-            w.dom.document.events.drop += DOMEventHandler(on_drop, True, False)
-        except Exception as ex:
-            _log_error('드롭 이벤트 연결', ex)
+    # 끌어다 놓기: pywebview의 DOM 이벤트 연결(dragenter·drop)은 이벤트마다 화면 전체(DOM)를
+    # 통째로 직렬화해 보내서, 그림이 많이 떠 있으면 끄는 동안 1~2초씩 멈춘다.
+    # 그래서 DOM 이벤트는 걸지 않고, 화면 쪽 drop 리스너가 파일 목록만 넘기면
+    # Api.drop_take 가 실제 경로를 꺼내 준다. (num_listeners 가 0이면 pywebview가 경로를 버린다)
+    try:
+        from webview.dom import _dnd_state
+        _dnd_state['num_listeners'] = max(1, int(_dnd_state.get('num_listeners') or 0))
+    except Exception as ex:
+        _log_error('드롭 경로 받기 준비', ex)
 
     def bind(w):
         w.events.shown.wait(20)
@@ -3317,13 +3335,6 @@ def main():
             pass
         if sys.platform == 'win32':
             _watch_engine(w)
-        # DOM 로드 완료 후 드롭 핸들러 연결 + 재로드 시에도 자동 재연결
-        w.events.loaded.wait(20)
-        _bind_drop(w)
-        try:
-            w.events.loaded += lambda: _bind_drop(w)
-        except Exception:
-            pass
 
     import atexit, gpu
     atexit.register(api.flush_all)

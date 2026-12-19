@@ -134,19 +134,25 @@ window.DEFORM = (() => {
     const bindSlider = (id, key, defVal, onAfter) => {
       const el = $(id);
       if (!el) return;
+      let armed = true;      // 한 번 끄는 동안은 실행취소 기록을 한 번만 남김
       el.oninput = () => {
+        if (armed) { fdPushUndo(); armed = false; }
         cfg[key] = parseFloat(el.value) || 0;
         if (onAfter) onAfter();
         syncUIFromCfg();
         requestPreview('fast');
       };
       el.onchange = () => {
+        if (armed && cfg[key] !== (parseFloat(el.value) || 0)) fdPushUndo();
+        armed = true;
         cfg[key] = parseFloat(el.value) || 0;
         if (onAfter) onAfter();
         syncUIFromCfg();
         requestPreview('preview');
       };
       el.ondblclick = () => {
+        if (cfg[key] !== defVal) fdPushUndo();
+        armed = true;
         cfg[key] = defVal;
         if (onAfter) onAfter();
         syncUIFromCfg();
@@ -166,6 +172,7 @@ window.DEFORM = (() => {
     });
     if ($('#dfWidenSplit')) {
       $('#dfWidenSplit').onchange = e => {
+        fdPushUndo();
         cfg.widen_split = !!e.target.checked;
         if (cfg.widen_split && cfg.widen_l === 0 && cfg.widen_r === 0 && cfg.widen_amt > 0) {
           cfg.widen_l = cfg.widen_amt;
@@ -190,6 +197,7 @@ window.DEFORM = (() => {
 
     if ($('#dfErase')) {
       $('#dfErase').onchange = e => {
+        fdPushUndo();
         cfg.erase = !!e.target.checked;
         syncUIFromCfg();
         requestPreview('preview');
@@ -212,6 +220,7 @@ window.DEFORM = (() => {
     });
     if ($('#btnDfPinReset')) {
       $('#btnDfPinReset').onclick = () => {
+        fdPushUndo();
         if (pinMode === 'head') cfg.head_c = null;
         else if (pinMode === 'sh') cfg.sh = null;
         else { cfg.head_c = null; cfg.sh = null; }
@@ -222,7 +231,10 @@ window.DEFORM = (() => {
     }
     if ($('#btnDfReset')) {
       $('#btnDfReset').onclick = () => {
+        const snap = JSON.stringify(cfg);
+        const hist = fdUndo.slice();
         resetSliders();
+        fdUndo = hist; fdUndo.push(snap);      // 초기화도 Ctrl+Z 로 되돌릴 수 있게
         toast('체형·얼굴 변형 수치를 초기화했어요');
       };
     }
@@ -323,8 +335,24 @@ window.DEFORM = (() => {
     jaw_r: { g: 'jaw', kind: 'soft', pair: 'jaw_l', side: 'r', label: '턱선' },
     cheek_l: { g: 'cheek', kind: 'soft', pair: 'cheek_r', side: 'l', label: '볼' },
     cheek_r: { g: 'cheek', kind: 'soft', pair: 'cheek_l', side: 'r', label: '볼' },
+    // 세부 점(sub): 눈·입 안의 작은 점. 부모(눈·입)를 옮기거나 키우면 같이 따라감
+    eye_l_in: { g: 'eye', kind: 'sub', parent: 'eye_l', pair: 'eye_r_in', side: 'l', label: '눈머리' },
+    eye_r_in: { g: 'eye', kind: 'sub', parent: 'eye_r', pair: 'eye_l_in', side: 'r', label: '눈머리' },
+    eye_l_out: { g: 'eye', kind: 'sub', parent: 'eye_l', pair: 'eye_r_out', side: 'l', label: '눈꼬리' },
+    eye_r_out: { g: 'eye', kind: 'sub', parent: 'eye_r', pair: 'eye_l_out', side: 'r', label: '눈꼬리' },
+    eye_l_up: { g: 'eye', kind: 'sub', parent: 'eye_l', pair: 'eye_r_up', side: 'l', label: '윗눈꺼풀' },
+    eye_r_up: { g: 'eye', kind: 'sub', parent: 'eye_r', pair: 'eye_l_up', side: 'r', label: '윗눈꺼풀' },
+    eye_l_lo: { g: 'eye', kind: 'sub', parent: 'eye_l', pair: 'eye_r_lo', side: 'l', label: '아랫눈꺼풀' },
+    eye_r_lo: { g: 'eye', kind: 'sub', parent: 'eye_r', pair: 'eye_l_lo', side: 'r', label: '아랫눈꺼풀' },
+    mouth_cl: { g: 'mouth', kind: 'sub', parent: 'mouth', pair: 'mouth_cr', side: 'l', label: '입꼬리' },
+    mouth_cr: { g: 'mouth', kind: 'sub', parent: 'mouth', pair: 'mouth_cl', side: 'r', label: '입꼬리' },
+    lip_up: { g: 'mouth', kind: 'sub', parent: 'mouth', label: '윗입술' },
+    lip_lo: { g: 'mouth', kind: 'sub', parent: 'mouth', label: '아랫입술' },
   };
-  const FD_ORDER = ['cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r'];
+  const FD_ORDER = ['cheek_l', 'cheek_r', 'jaw_l', 'jaw_r', 'chin', 'brow_l', 'brow_r', 'nose', 'mouth', 'eye_l', 'eye_r',
+    'lip_up', 'lip_lo', 'mouth_cl', 'mouth_cr',
+    'eye_l_up', 'eye_l_lo', 'eye_l_in', 'eye_l_out', 'eye_r_up', 'eye_r_lo', 'eye_r_in', 'eye_r_out'];
+  const fdSoft = name => FD[name].kind !== 'rigid';       // 옮기기만 되는 부위 (턱·볼·세부 점)
   const EYES = ['eye_l', 'eye_r'], BROWS = ['brow_l', 'brow_r'], JAWS = ['jaw_l', 'jaw_r'], CHEEKS = ['cheek_l', 'cheek_r'];
   // k: s 크기 · w 가로 · h 세로 · rot 기울기 · dx 좌우 · dy 위아래.  sign -1 = 슬라이더 +가 위쪽
   const FD_GROUPS = {
@@ -332,9 +360,15 @@ window.DEFORM = (() => {
       { zs: EYES, k: 's', label: '크기' },
       { zs: EYES, k: 'w', label: '가로 길이' },
       { zs: EYES, k: 'h', label: '세로 높이' },
-      { zs: EYES, k: 'rot', label: '눈꼬리', hint: '− 내림 / + 올림' },
+      { zs: EYES, k: 'rot', label: '기울기', hint: '눈꼬리 − 내림 / + 올림' },
       { zs: EYES, k: 'dx', label: '간격', hint: '− 모음 / + 벌림' },
       { zs: EYES, k: 'dy', label: '높이', sign: -1 },
+      { zs: ['eye_l_in', 'eye_r_in'], k: 'dx', label: '눈머리 좌우', hint: '− 코 쪽으로 / + 바깥으로', head: '세부 점 (화면의 작은 점을 끌어도 됩니다)' },
+      { zs: ['eye_l_in', 'eye_r_in'], k: 'dy', label: '눈머리 높이', sign: -1 },
+      { zs: ['eye_l_out', 'eye_r_out'], k: 'dx', label: '눈꼬리 길이', hint: '− 짧게 / + 길게' },
+      { zs: ['eye_l_out', 'eye_r_out'], k: 'dy', label: '눈꼬리 높이', sign: -1, hint: '− 내림 / + 올림' },
+      { zs: ['eye_l_up', 'eye_r_up'], k: 'dy', label: '윗눈꺼풀', sign: -1, hint: '− 내림 / + 올림' },
+      { zs: ['eye_l_lo', 'eye_r_lo'], k: 'dy', label: '아랫눈꺼풀', hint: '− 올림 / + 내림' },
     ],
     brow: [
       { zs: BROWS, k: 'dy', label: '높이', sign: -1 },
@@ -357,9 +391,14 @@ window.DEFORM = (() => {
       { zs: ['mouth'], k: 'dy', label: '높이', sign: -1 },
       { zs: ['mouth'], k: 'dx', label: '좌우' },
       { zs: ['mouth'], k: 'rot', label: '기울기' },
+      { zs: ['mouth_cl', 'mouth_cr'], k: 'dy', label: '입꼬리 높이', sign: -1, hint: '− 내림 / + 올림', head: '세부 점 (화면의 작은 점을 끌어도 됩니다)' },
+      { zs: ['mouth_cl', 'mouth_cr'], k: 'dx', label: '입꼬리 길이', hint: '− 짧게 / + 길게' },
+      { zs: ['lip_up'], k: 'dy', label: '윗입술', sign: -1, hint: '− 내림 / + 올림' },
+      { zs: ['lip_lo'], k: 'dy', label: '아랫입술', hint: '− 올림 / + 내림' },
     ],
     jaw: [
       { zs: ['chin'], k: 'dy', label: '턱 끝 길이', hint: '− 짧게 / + 길게' },
+      { zs: ['chin'], k: 'w', label: '턱 끝 너비', hint: '− 뾰족 / + 넓게' },
       { zs: ['chin'], k: 'dx', label: '턱 끝 좌우' },
       { zs: JAWS, k: 'dx', label: '턱선 너비', hint: '− 갸름 / + 넓게' },
       { zs: JAWS, k: 'dy', label: '턱선 높이', sign: -1 },
@@ -381,7 +420,8 @@ window.DEFORM = (() => {
   let fdPlace = false;        // 자리 맞추기 (동그라미만 옮김)
   let fdDrag = null;
   let fdLastClick = null;
-  let fdUndo = [];
+  let fdUndo = [];       // 실행취소 기록: 체형·얼굴 수치 전체(cfg)를 한 단계씩
+  let dfRedo = [];       // 다시 실행 기록 (Ctrl+Shift+Z · Ctrl+Y)
   let fdSliderArmed = true;
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -401,7 +441,7 @@ window.DEFORM = (() => {
   function fdLim(name) {
     const z = fdZones && fdZones[name];
     if (!z) return 0;
-    return (FD[name].kind === 'soft' ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
+    return (fdSoft(name) ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
   }
   function fdPutT(name, t) {
     const lim = fdLim(name);
@@ -409,7 +449,7 @@ window.DEFORM = (() => {
     if (lim > 0 && dn > lim) { t.dx *= lim / dn; t.dy *= lim / dn; }
     t.s = clamp(t.s, -0.4, 0.6); t.w = clamp(t.w, -0.4, 0.6); t.h = clamp(t.h, -0.4, 0.6);
     t.rot = clamp(t.rot, -FD_ROT_MAX, FD_ROT_MAX);
-    if (FD[name].kind === 'soft') { t.s = 0; t.w = 0; t.h = 0; t.rot = 0; }
+    if (fdSoft(name)) { t.s = 0; t.h = 0; t.rot = 0; if (name !== 'chin') t.w = 0; }
     if (fdIsZero(t)) delete cfg.fd.t[name];
     else cfg.fd.t[name] = t;
   }
@@ -420,8 +460,50 @@ window.DEFORM = (() => {
     fdPutT(pair, { dx: -t.dx, dy: t.dy, s: t.s, w: t.w, h: t.h, rot: -t.rot });
   }
   function fdPushUndo() {
-    fdUndo.push(JSON.stringify(cfg.fd));
-    if (fdUndo.length > 60) fdUndo.shift();
+    fdUndo.push(JSON.stringify(cfg));
+    if (fdUndo.length > 80) fdUndo.shift();
+    // 새로 손댄 순간부터는 "다시 실행"할 것이 없다
+    dfRedo = [];
+    if (window.BRUSH && window.BRUSH.clearRedo) window.BRUSH.clearRedo();
+  }
+  function dfRestore(json) {
+    const keepFill = cfg.fill_mode;
+    cfg = Object.assign({}, DEFAULTS, JSON.parse(json), { fill_mode: keepFill });
+    if (!cfg.fd) cfg.fd = fdFresh({});
+    Object.keys(cfg.fd.zones).forEach(n => { if (fdZones) fdZones[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
+    if (fdZones && Object.keys(fdZones).some(n => fdZones[n].user && !cfg.fd.zones[n])) { fdZones = null; ensureZones(); }
+    syncUIFromCfg();
+    fdAfterChange('preview');
+    if (!hasActiveDeform()) {
+      previewUrl = '';
+      const ov = $('#deformImg');
+      if (ov) ov.removeAttribute('src');
+      syncOverlayVisibility();
+    }
+  }
+  function dfUndoStep() {
+    if (fdUndo.length) {
+      dfRedo.push(JSON.stringify(cfg));
+      dfRestore(fdUndo.pop());
+    } else if (hasActiveDeform()) {
+      const snap = JSON.stringify(cfg);
+      resetSliders(true);
+      dfRedo.push(snap);
+      toast('조절 중이던 변형 슬라이더를 되돌렸어요');
+    } else if (window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty()) {
+      window.BRUSH.undo();
+      refreshBaseFromStudio(true);
+    }
+  }
+  function dfRedoStep() {
+    if (dfRedo.length) {
+      fdUndo.push(JSON.stringify(cfg));
+      dfRestore(dfRedo.pop());
+    } else if (!hasActiveDeform() && window.BRUSH && window.BRUSH.canRedo && window.BRUSH.canRedo()) {
+      // 캔버스에 반영(굽기)했던 단계를 다시 실행
+      window.BRUSH.redo();
+      refreshBaseFromStudio(true);
+    }
   }
   function fdAfterChange(quality) {
     renderPins();
@@ -431,6 +513,19 @@ window.DEFORM = (() => {
     requestPreview(quality || 'preview');
   }
   /* 화면에 그릴 모양. base=true 면 변형을 뺀 원래 자리(자리 맞추기용) */
+  /* 부모(눈·입)가 옮겨지고 · 커지고 · 기울어진 만큼: sx, sy(배율) · ph(기울기) · 중심 이동 */
+  function fdParentXf(name) {
+    const pn = FD[name].parent;
+    const z = pn && fdZones && fdZones[pn];
+    if (!z) return null;
+    const t = fdT(pn);
+    return {
+      z, t,
+      sx: clamp((1 + t.s) * (1 + t.w), 0.6, 1.6),
+      sy: clamp((1 + t.s) * (1 + t.h), 0.6, 1.6),
+      ph: t.rot * Math.PI / 180,
+    };
+  }
   function fdGeom(name, base) {
     const z = fdZones && fdZones[name];
     if (!z) return null;
@@ -444,6 +539,20 @@ window.DEFORM = (() => {
         rx *= clamp((1 + t.s) * (1 + t.w), 0.6, 1.6);
         ry *= clamp((1 + t.s) * (1 + t.h), 0.6, 1.6);
         ang += t.rot * Math.PI / 180;
+      }
+      const P = fdParentXf(name);
+      if (P) {
+        // 세부 점은 먼저 움직이고, 그다음 부모가 통째로 움직임 → 화면에서는 부모를 따라간 자리에 그림
+        const pa = P.z.ang || 0, pc = Math.cos(pa), ps = Math.sin(pa);
+        const ox = cx - P.z.c[0], oy = cy - P.z.c[1];
+        let u = (ox * pc + oy * ps) * P.sx, v = (-ox * ps + oy * pc) * P.sy;
+        const cr = Math.cos(P.ph), sr = Math.sin(P.ph);
+        const u2 = u * cr - v * sr + P.t.dx, v2 = u * sr + v * cr + P.t.dy;
+        cx = P.z.c[0] + u2 * pc - v2 * ps;
+        cy = P.z.c[1] + u2 * ps + v2 * pc;
+        const k = Math.sqrt(P.sx * P.sy);
+        rx *= k; ry *= k;
+        ang += P.ph;
       }
     }
     return { cx, cy, rx, ry, ang };
@@ -506,7 +615,8 @@ window.DEFORM = (() => {
     box.innerHTML = rows.map((row, i) => {
       const [mn, mx] = fdRowRange(row);
       const hint = row.hint ? ` <span class="tiny">(${row.hint})</span>` : '';
-      return `<div class="sl-row"><div class="sl-head"><span>${row.label}${hint}</span><span class="sl-val" data-fdv="${i}">0</span></div>` +
+      const head = row.head ? `<div class="tiny mt-6">${row.head}</div>` : '';
+      return head + `<div class="sl-row"><div class="sl-head"><span>${row.label}${hint}</span><span class="sl-val" data-fdv="${i}">0</span></div>` +
         `<input type="range" data-fdi="${i}" min="${mn}" max="${mx}" step="1" value="0"></div>`;
     }).join('');
     box.querySelectorAll('input[type="range"]').forEach(el => {
@@ -563,7 +673,7 @@ window.DEFORM = (() => {
       } else if (pinMode === 'face' && fdPlace) {
         hint.textContent = '자리 맞추기: 동그라미를 끌어 부위 위에 올리고, 둘레의 점으로 크기를 맞춥니다. 그림은 바뀌지 않습니다.';
       } else {
-        hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.';
+        hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있습니다. 더블클릭하면 그 부위만 되돌립니다.';
       }
     }
     if ($('#btnDfFdPlace')) {
@@ -598,9 +708,12 @@ window.DEFORM = (() => {
       if (!g) return;
       const P = FD[name];
       const z = fdZones[name];
+      const isSub = P.kind === 'sub';
+      // 세부 점은 그 부위(눈 · 입) 탭을 보고 있을 때만 띄움 (화면이 점으로 뒤덮이지 않게)
+      if (isSub && P.g !== fdGroup) return;
       const sel = fdSel === name;
       const pairSel = !sel && fdLink && !fdPlace && fdSel && FD[fdSel].pair === name;
-      const cls = ['fz', P.kind, sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
+      const cls = ['fz', isSub ? 'soft sub' : P.kind, sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
       const deg = g.ang * 180 / Math.PI;
       const rx = g.rx * K, ry = g.ry * K;
       const side = P.side ? (P.side === 'l' ? ' (왼쪽)' : ' (오른쪽)') : '';
@@ -619,8 +732,8 @@ window.DEFORM = (() => {
         }
       } else {
         html += `<circle class="fz-ring-sh" r="${f(rx)}"/><circle class="fz-ring" r="${f(rx)}"/>` +
-          `<circle class="fz-hit" data-h="body" r="${f(Math.max(rx * 0.4, 11 * u))}"/>` +
-          `<circle class="fz-dot" r="${f(5.5 * u)}"/>`;
+          `<circle class="fz-hit" data-h="body" r="${f(isSub ? 8 * u : Math.max(rx * 0.4, 11 * u))}"/>` +
+          `<circle class="fz-dot" r="${f((isSub ? 4 : 5.5) * u)}"/>`;
         if (sel && fdPlace) html += `<circle class="fz-h" data-h="s" cx="${f(rx)}" cy="0" r="${hr}"><title>범위</title></circle>`;
       }
       const ly = (P.kind === 'rigid' ? ry : 9 * u) + (sel && P.kind === 'rigid' ? 25 : 16) * u;
@@ -652,6 +765,8 @@ window.DEFORM = (() => {
       name, h, p0, moved: false, t0: fdT(name),
       z0: { c: z.c.slice(), rx: z.rx, ry: z.ry, ang: z.ang || 0 },
       g0, rel0: [p0[0] - g0.cx, p0[1] - g0.cy],
+      kids: fdPlace ? Object.keys(FD).filter(n => FD[n].parent === name && fdZones[n] && !cfg.fd.zones[n])
+        .map(n => ({ name: n, z: Object.assign({}, fdZones[n], { c: fdZones[n].c.slice() }) })) : null,
     };
     try { layer.setPointerCapture(e.pointerId); } catch (_) {}
     renderPins();
@@ -678,7 +793,7 @@ window.DEFORM = (() => {
     while (da < -Math.PI) da += 2 * Math.PI;
     if (fdPlace) {
       const z = { c: d.z0.c.slice(), rx: d.z0.rx, ry: d.z0.ry, ang: d.z0.ang };
-      const soft = FD[d.name].kind === 'soft';
+      const soft = fdSoft(d.name);
       if (d.h === 'body') z.c = [d.z0.c[0] + dxn, d.z0.c[1] + dyn];
       else if (d.h === 'w') z.rx = clamp(Math.abs(lu), 0.006, 0.45);
       else if (d.h === 'h') z.ry = clamp(Math.abs(lv), 0.006, 0.45);
@@ -687,6 +802,10 @@ window.DEFORM = (() => {
       if (soft) z.ry = z.rx;
       cfg.fd.zones[d.name] = z;
       fdZones[d.name] = Object.assign({}, z, { user: true });
+      // 눈·입 자리를 옮기면, 따로 맞춘 적 없는 세부 점도 같이 따라감
+      if (d.h === 'body' && d.kids) {
+        d.kids.forEach(k => { fdZones[k.name] = Object.assign({}, k.z, { c: [k.z.c[0] + dxn, k.z.c[1] + dyn] }); });
+      }
       renderPins();
       syncFdPanel();
       return;
@@ -694,8 +813,16 @@ window.DEFORM = (() => {
     const t = Object.assign({}, d.t0);
     const c0 = Math.cos(d.z0.ang), s0 = Math.sin(d.z0.ang);
     if (d.h === 'body') {
-      t.dx = d.t0.dx + dxn * c0 + dyn * s0;
-      t.dy = d.t0.dy - dxn * s0 + dyn * c0;
+      let mu = dxn * c0 + dyn * s0, mv = -dxn * s0 + dyn * c0;
+      const P = fdParentXf(d.name);
+      if (P) {
+        // 부모(눈·입)가 커지거나 기울어져 있으면, 화면에서 끈 만큼 보이게 거꾸로 환산
+        const cr = Math.cos(P.ph), sr = Math.sin(P.ph);
+        const ru = mu * cr + mv * sr, rv = -mu * sr + mv * cr;
+        mu = ru / P.sx; mv = rv / P.sy;
+      }
+      t.dx = d.t0.dx + mu;
+      t.dy = d.t0.dy + mv;
     } else if (d.h === 'w') {
       t.w = Math.abs(lu) / Math.max(1e-6, d.z0.rx) / (1 + t.s) - 1;
     } else if (d.h === 'h') {
@@ -720,7 +847,7 @@ window.DEFORM = (() => {
     fdDrag = null;
     if (d.moved) {
       fdLastClick = null;
-      if (fdPlace) { fdZones = Object.assign({}, fdZones); if (fdHasOps()) requestPreview('preview'); }
+      if (fdPlace) { fdZones = Object.assign({}, fdZones); requestPreview('preview', false, false, true); }
       else requestPreview('preview');
       syncFdPanel();
       return;
@@ -846,12 +973,14 @@ window.DEFORM = (() => {
           e.preventDefault();
           e.stopPropagation();
           pinDrag = { kind: dot.dataset.kind, idx: parseInt(dot.dataset.idx || '0', 10), dot };
+          fdPushUndo();
           layer.setPointerCapture(e.pointerId);
           return;
         }
         if (pinMode === 'head') {
           e.preventDefault();
           e.stopPropagation();
+          fdPushUndo();
           cfg.head_c = clientToNorm(e);
           renderPins();
           updateButtons();
@@ -947,6 +1076,7 @@ window.DEFORM = (() => {
     const keepZones = (cfg.fd && cfg.fd.zones) || {};      // 직접 맞춘 부위 자리는 수치를 되돌려도 남김
     cfg = Object.assign({}, DEFAULTS, { fill_mode: keepFill, fd: fdFresh(keepZones) });
     fdUndo = [];
+    dfRedo = [];
     previewUrl = '';
     syncUIFromCfg();
     syncOverlayVisibility();
@@ -1184,22 +1314,10 @@ window.DEFORM = (() => {
     }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
       e.preventDefault();
-      if (fdUndo.length) {
-        // 얼굴 만지기는 한 단계씩 되돌림
-        cfg.fd = JSON.parse(fdUndo.pop());
-        Object.keys(cfg.fd.zones).forEach(n => { if (fdZones) fdZones[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
-        if (fdZones && Object.keys(fdZones).some(n => fdZones[n].user && !cfg.fd.zones[n])) { fdZones = null; ensureZones(); }
-        fdAfterChange('preview');
-        if (!hasActiveDeform()) { previewUrl = ''; syncOverlayVisibility(); }
-      } else if (hasActiveDeform()) {
-        resetSliders(true);
-        toast('조절 중이던 변형 슬라이더를 되돌렸어요');
-      } else if (window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty()) {
-        window.BRUSH.undo();
-        refreshBaseFromStudio(true);
-      }
+      if (e.shiftKey) dfRedoStep(); else dfUndoStep();
       return true;
     }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); dfRedoStep(); return true; }
     if (e.code === 'Equal' || e.code === 'NumpadAdd') { setScale(scale * 1.25); return true; }
     if (e.code === 'Minus' || e.code === 'NumpadSubtract') { setScale(scale / 1.25); return true; }
     if (e.code === 'Digit0' || e.code === 'Numpad0') { fit(); return true; }

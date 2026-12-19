@@ -15,7 +15,8 @@ window.LIQUIFY = (() => {
   let eraseAlpha = null;  // Float32Array (W*H) 0..1 광택 지우개 마스크
   let eraseRgb = null;    // Uint8ClampedArray (W*H*3) 광택 지우개 채움 색
   let ops = [];           // 원본 해상도 반영용 기록 [{t,x,y,dx,dy,r,s}]
-  let undoStack = [];     // [{dx, dy, fix, ea, er, opsLen}]
+  let undoStack = [];     // [{dx, dy, fix, ea, er, ops}]
+  let redoStack = [];     // 실행취소한 것을 다시 실행 (Ctrl+Shift+Z · Ctrl+Y)
   let holdOrig = false;
   let drawing = false;
   let lastPt = null;
@@ -41,6 +42,7 @@ window.LIQUIFY = (() => {
       $('#vLiqStr').textContent = Math.round(strength * 100) + '%';
     };
     $('#btnLiqUndo').onclick = undo;
+    if ($('#btnLiqRedo')) $('#btnLiqRedo').onclick = redo;
     $('#btnLiqReset').onclick = resetAll;
     $('#btnLiqSave').onclick = saveToOriginal;
     if ($('#btnLiqBake')) $('#btnLiqBake').onclick = () => bakeToStudioCanvas(true);
@@ -168,6 +170,7 @@ window.LIQUIFY = (() => {
     const brushDirty = !!(window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty());
     const charOn = !$('#liqCharOnly') || $('#liqCharOnly').checked;
     $('#btnLiqUndo').disabled = undoStack.length === 0;
+    if ($('#btnLiqRedo')) $('#btnLiqRedo').disabled = redoStack.length === 0 && !(undoStack.length === 0 && window.BRUSH && window.BRUSH.canRedo && window.BRUSH.canRedo());
     $('#btnLiqReset').disabled = !hasOps;
     $('#btnLiqSave').disabled = !eff && !previewCandId && !brushDirty;
     if ($('#btnLiqBake')) $('#btnLiqBake').disabled = !eff && !previewCandId;
@@ -197,17 +200,34 @@ window.LIQUIFY = (() => {
     if (notify && onDirtyChangeCb) onDirtyChangeCb(eff || !!previewCandId);
   }
 
-  function pushUndoSnapshot() {
-    if (!dispX || !dispY || !fixMask || !eraseAlpha || !eraseRgb) return;
-    undoStack.push({
+  function takeSnapshot() {
+    return {
       dx: new Float32Array(dispX),
       dy: new Float32Array(dispY),
       fix: new Float32Array(fixMask),
       ea: new Float32Array(eraseAlpha),
       er: new Uint8ClampedArray(eraseRgb),
-      opsLen: ops.length,
-    });
+      ops: ops.slice(),
+    };
+  }
+  function applySnapshot(snap) {
+    dispX.set(snap.dx);
+    dispY.set(snap.dy);
+    fixMask.set(snap.fix);
+    eraseAlpha.set(snap.ea);
+    eraseRgb.set(snap.er);
+    ops = snap.ops.slice();
+    renderRegion(0, 0, W, H);
+    updateButtons();
+  }
+
+  function pushUndoSnapshot() {
+    if (!dispX || !dispY || !fixMask || !eraseAlpha || !eraseRgb) return;
+    undoStack.push(takeSnapshot());
     if (undoStack.length > 20) undoStack.shift();
+    // 새로 손댄 순간부터는 "다시 실행"할 것이 없다
+    redoStack = [];
+    if (window.BRUSH && window.BRUSH.clearRedo) window.BRUSH.clearRedo();
   }
 
   function undo() {
@@ -219,15 +239,25 @@ window.LIQUIFY = (() => {
       return;
     }
     invalidatePreview();
-    const snap = undoStack.pop();
-    dispX.set(snap.dx);
-    dispY.set(snap.dy);
-    fixMask.set(snap.fix);
-    eraseAlpha.set(snap.ea);
-    eraseRgb.set(snap.er);
-    ops.length = snap.opsLen;
-    renderRegion(0, 0, W, H);
-    updateButtons();
+    redoStack.push(takeSnapshot());
+    if (redoStack.length > 20) redoStack.shift();
+    applySnapshot(undoStack.pop());
+  }
+
+  function redo() {
+    if (redoStack.length) {
+      if (!dispX) return;
+      invalidatePreview();
+      undoStack.push(takeSnapshot());
+      if (undoStack.length > 20) undoStack.shift();
+      applySnapshot(redoStack.pop());
+      return;
+    }
+    // 밀기에서 되돌릴 것이 없으면, 캔버스에 반영(굽기)했던 단계를 다시 실행
+    if (!undoStack.length && window.BRUSH && window.BRUSH.canRedo && window.BRUSH.canRedo()) {
+      window.BRUSH.redo();
+      loadFromCanvas(window.BRUSH.getWorkCanvas(), true);
+    }
   }
 
   function clearFixMask() {
@@ -649,6 +679,7 @@ window.LIQUIFY = (() => {
     eraseRgb = new Uint8ClampedArray(W * H * 3);
     ops = [];
     undoStack = [];
+    redoStack = [];
     holdOrig = false;
     invalidatePreview();
     if (!keepTransform) fit();
@@ -667,6 +698,7 @@ window.LIQUIFY = (() => {
     curPath = path;
     ops = [];
     undoStack = [];
+    redoStack = [];
     holdOrig = false;
     srcPixels = null;
     invalidatePreview();
@@ -808,7 +840,8 @@ window.LIQUIFY = (() => {
   function onKeyDown(e) {
     if (!active) return false;
     if (e.code === 'KeyP' || e.code === 'Backslash') { e.preventDefault(); setHoldOrig(true); return true; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); return true; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return true; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); return true; }
     if (e.code === 'BracketLeft') {
       const step = brushPct <= 5 ? 0.5 : (brushPct <= 20 ? 2 : 5);
       brushPct = Math.max(1, brushPct - step);

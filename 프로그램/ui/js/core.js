@@ -854,9 +854,14 @@ function _findRefDropHandlerAt(x, y) {
   return null;
 }
 
+let _dropOvKey = '';
 function showDropOv(loading = false, msg = '') {
   const ov = $('#dropOv');
   if (!ov) return;
+  // dragover 는 초당 수십 번 오므로, 내용이 바뀔 때만 다시 그린다
+  const key = loading ? 'L:' + (msg || '') : 'I';
+  if (key === _dropOvKey) return;
+  _dropOvKey = key;
   if ($('#dropOvIc')) $('#dropOvIc').innerHTML = loading ? DROP_IC_LOAD : DROP_IC_IDLE;
   if ($('#dropOvTitle')) $('#dropOvTitle').textContent = loading ? (msg || '불러오는 중…') : '여기에 놓아서 불러오기';
   if ($('#dropOvSub')) $('#dropOvSub').textContent = loading ? '이미지 목록을 읽고 있어요' : '폴더나 이미지를 여러 개 한 번에 놓을 수 있어요';
@@ -865,6 +870,7 @@ function showDropOv(loading = false, msg = '') {
 function hideDropOv() {
   clearTimeout(_dragHideT);
   _dragHideT = null;
+  _dropOvKey = '';
   if ($('#dropOv')) $('#dropOv').classList.remove('show');
 }
 
@@ -968,28 +974,61 @@ window.addEventListener('dragover', e => {
   if (!_isFileDrag(e)) return;
   e.preventDefault();
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-  _lastDropRefHandler = _findRefDropHandlerAt(e.clientX, e.clientY);
   if (!_dropBusy) showDropOv(false);
   _kickDragHide();
 }, true);
 window.addEventListener('dragleave', e => {
   if (e.relatedTarget === null && !_dropBusy) _kickDragHide();
 }, true);
+
+// 놓인 파일·폴더의 실제 경로 받기.
+// 파일 목록만 프로그램에 넘기고(화면 전체를 읽어 보내지 않음) 경로를 돌려받는다.
+async function _takeDroppedPaths(fileList) {
+  const names = Array.from(fileList || []).map(f => (f && f.name) || '');
+  try {
+    const cw = window.chrome && window.chrome.webview;
+    if (cw && typeof cw.postMessageWithAdditionalObjects === 'function' && fileList && fileList.length) {
+      cw.postMessageWithAdditionalObjects('FilesDropped', fileList);
+    }
+  } catch (_) {}
+  try {
+    const paths = await api('drop_take', names);
+    return Array.isArray(paths) ? paths : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+let _dropSeq = 0;
 window.addEventListener('drop', e => {
   e.preventDefault();
   clearTimeout(_dragHideT);
-  if (_isFileDrag(e)) {
-    const hitRef = _findRefDropHandlerAt(e.clientX, e.clientY);
-    if (hitRef) _lastDropRefHandler = hitRef;
-    _pendingDropImageFiles = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter(
-      f => f && ((f.type && f.type.startsWith('image/')) || /\.(webp|png|jpe?g|jfif|bmp)$/i.test(f.name || ''))
-    );
-    // pywebview on_drop 콜백이 도착하기 전에도 즉시 "불러오는 중…" 피드백 표시!
-    showDropOv(true, '불러오는 중…');
-    _dragHideT = setTimeout(() => { if (!_dropBusy) hideDropOv(); }, 1800);
-  } else if (!_dropBusy) {
-    hideDropOv();
+  _dragHideT = null;
+  if (!_isFileDrag(e)) {
+    if (!_dropBusy) hideDropOv();
+    return;
   }
+  const fileList = e.dataTransfer && e.dataTransfer.files;
+  if (_dropBusy) {
+    // 앞에 놓은 것을 아직 불러오는 중이면 경로만 비우고 알려 준다 (다음 번에 섞여 들어가지 않게)
+    _takeDroppedPaths(fileList);
+    toast('앞에 놓은 항목을 아직 불러오는 중이에요. 끝난 뒤에 다시 놓아 주세요');
+    return;
+  }
+  _lastDropRefHandler = _findRefDropHandlerAt(e.clientX, e.clientY);
+  _pendingDropImageFiles = Array.from(fileList || []).filter(
+    f => f && ((f.type && f.type.startsWith('image/')) || /\.(webp|png|jpe?g|jfif|bmp)$/i.test(f.name || ''))
+  );
+  showDropOv(true, '불러오는 중…');
+  const seq = ++_dropSeq;
+  _takeDroppedPaths(fileList).then(paths => {
+    if (seq !== _dropSeq) return;
+    return window.onDropped(paths);
+  }).catch(err => {
+    _dropBusy = false;
+    hideDropOv();
+    toast('불러오기 오류: ' + (err && err.message ? err.message : err), 'bad');
+  });
 }, true);
 
 window.addEventListener('paste', e => {
@@ -1221,11 +1260,14 @@ document.addEventListener('keydown', e => {
     }
   }
   const tag = (e.target && e.target.tagName) || '';
-  if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && !['checkbox', 'range', 'button'].includes(e.target.type))) return;
+  // 글자를 치는 칸에서는 단축키를 막는다. 선택 상자(SELECT)는 Ctrl 조합(실행취소·다시 실행·저장 등)만 통과시킨다:
+  // 선택 상자를 한 번 누르면 포커스가 거기 남아서, 그 뒤로 Ctrl+Z / Ctrl+Shift+Z 가 안 먹던 문제.
+  const _ctrlCombo = (e.ctrlKey || e.metaKey) && !e.altKey;
+  if (tag === 'TEXTAREA' || (tag === 'SELECT' && !_ctrlCombo) || (tag === 'INPUT' && !['checkbox', 'range', 'button', 'radio'].includes(e.target.type))) return;
 
   if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
-    if (e.key.toLowerCase() === 'o') { e.preventDefault(); $('#btnAddFolder').click(); return; }
+    if (e.code === 'KeyB') { e.preventDefault(); toggleSidebar(); return; }
+    if (e.code === 'KeyO') { e.preventDefault(); $('#btnAddFolder').click(); return; }
     const tabMap = { Digit1: 'output', Digit2: 'cull', Digit3: 'nai', Digit4: 'retouch', Digit5: 'crop', Digit6: 'review' };
     if (tabMap[e.code]) { e.preventDefault(); switchTab(tabMap[e.code]); return; }
   }

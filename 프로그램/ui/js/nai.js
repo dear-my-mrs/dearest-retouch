@@ -2,6 +2,9 @@
 window.NAI = (() => {
   let zoomer = null;
   let strokes = [];       // [{pts: [[x,y],...], r, erase}] (너비 W 기준 0..1 비율)
+  let strokesRedo = [];   // 취소한 획 (Ctrl+Shift+Z · Ctrl+Y 로 다시 실행)
+  function maskUndo() { if (strokes.length) { strokesRedo.push(strokes.pop()); redrawMask(); } }
+  function maskRedo() { if (strokesRedo.length) { strokes.push(strokesRedo.pop()); redrawMask(); } }
   let curStroke = null;
   let tool = 'paint';     // 'paint' | 'erase'
   let natW = 0, natH = 0;
@@ -279,6 +282,7 @@ window.NAI = (() => {
     activeCand = null;
     cands = [];
     strokes = [];
+    strokesRedo = [];
     clearResult();
     if (window.BRUSH.isDirty()) {
       $('#naiBaseImg').src = window.BRUSH.getDataUrl();
@@ -507,8 +511,8 @@ window.NAI = (() => {
         $$('#naiBrushSeg button').forEach(x => x.classList.toggle('active', x === b));
       };
     });
-    $('#btnNaiUndo').onclick = () => { strokes.pop(); redrawMask(); };
-    $('#btnNaiClearMask').onclick = () => { strokes = []; redrawMask(); };
+    $('#btnNaiUndo').onclick = maskUndo;
+    $('#btnNaiClearMask').onclick = () => { strokes = []; strokesRedo = []; redrawMask(); };
 
     $('#naiStrength').oninput = e => { $('#vNaiStr').textContent = parseFloat(e.target.value).toFixed(2); };
     $('#naiScale').oninput = e => { $('#vNaiScale').textContent = parseFloat(e.target.value).toFixed(1); };
@@ -684,6 +688,7 @@ window.NAI = (() => {
       const rNorm = rPx / Math.max(rect.width, 1);
       curStroke = { pts: [getPos(e)], r: rNorm, erase: isErase };
       strokes.push(curStroke);
+      strokesRedo = [];
       redrawMask();
     };
     cv.onpointermove = e => {
@@ -805,6 +810,7 @@ window.NAI = (() => {
     APP.curPath = path;
     syncStripActive();
     strokes = [];
+    strokesRedo = [];
     cands = [];
     clearResult();
 
@@ -1135,6 +1141,7 @@ window.NAI = (() => {
     activeCand = null;
     cands = [];
     strokes = [];
+    strokesRedo = [];
     $('#naiResultSec').classList.add('hidden');
     $('#naiAfterClip').classList.add('hidden');
     $('#naiDivider').classList.add('hidden');
@@ -1228,7 +1235,8 @@ window.NAI = (() => {
     if (fixMode === 'liquify' && window.LIQUIFY && window.LIQUIFY.onKeyDown(e)) return;
     if ((fixMode === 'brush' || fixMode === 'shine') && window.BRUSH && window.BRUSH.onKeyDown(e)) return;
     if ((e.code === 'KeyP' || e.code === 'Backslash') && activeCand) { e.preventDefault(); zoomer.setHoldOrig(true); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); strokes.pop(); redrawMask(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) maskRedo(); else maskUndo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); maskRedo(); return; }
     if (e.code === 'BracketLeft') { const v = parseInt($('#naiBrushSize').value, 10); const stp = v <= 20 ? 2 : (v <= 80 ? 6 : 15); $('#naiBrushSize').value = Math.max(4, v - stp); if (window.syncRangeFill) window.syncRangeFill($('#naiBrushSize')); if (window._updNaiBrushCur) window._updNaiBrushCur(); return; }
     if (e.code === 'BracketRight') { const v = parseInt($('#naiBrushSize').value, 10); const stp = v < 20 ? 2 : (v < 80 ? 6 : 15); $('#naiBrushSize').value = Math.min(300, v + stp); if (window.syncRangeFill) window.syncRangeFill($('#naiBrushSize')); if (window._updNaiBrushCur) window._updNaiBrushCur(); return; }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {

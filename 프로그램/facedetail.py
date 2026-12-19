@@ -19,7 +19,37 @@ PARTS = [
     ('jaw_l', '턱선', 'soft', 'jaw_r'), ('jaw_r', '턱선', 'soft', 'jaw_l'),
     ('cheek_l', '볼', 'soft', 'cheek_r'), ('cheek_r', '볼', 'soft', 'cheek_l'),
 ]
+# 세부 점(sub): 눈·입 안의 작은 점. 부모 영역(눈·입) 안에서의 자리(가로·세로 반지름 대비)와 범위로 정해져서
+# 부모 자리를 맞추면 같이 따라가요. 그림 왼쪽 눈(eye_l)은 코 쪽이 오른쪽(+)이에요.
+#   이름: (부모, 가로 자리, 세로 자리, 범위(부모 가로 반지름 대비), 짝)
+SUBS = {
+    'eye_l_in': ('eye_l', 0.66, 0.06, 0.42, 'eye_r_in'), 'eye_r_in': ('eye_r', -0.66, 0.06, 0.42, 'eye_l_in'),
+    'eye_l_out': ('eye_l', -0.66, 0.0, 0.42, 'eye_r_out'), 'eye_r_out': ('eye_r', 0.66, 0.0, 0.42, 'eye_l_out'),
+    'eye_l_up': ('eye_l', 0.0, -0.42, 0.4, 'eye_r_up'), 'eye_r_up': ('eye_r', 0.0, -0.42, 0.4, 'eye_l_up'),
+    'eye_l_lo': ('eye_l', 0.0, 0.4, 0.4, 'eye_r_lo'), 'eye_r_lo': ('eye_r', 0.0, 0.4, 0.4, 'eye_l_lo'),
+    'mouth_cl': ('mouth', -0.76, 0.0, 0.36, 'mouth_cr'), 'mouth_cr': ('mouth', 0.76, 0.0, 0.36, 'mouth_cl'),
+    'lip_up': ('mouth', 0.0, -0.36, 0.38, None), 'lip_lo': ('mouth', 0.0, 0.4, 0.38, None),
+}
+# 눈꺼풀·입술 가운데 점은 가로로 넓게 퍼지게 (한 점만 볼록 튀어나오지 않고 선 전체가 활처럼 움직이도록)
+SUB_WIDE = {'eye_l_up': 2.0, 'eye_r_up': 2.0, 'eye_l_lo': 2.0, 'eye_r_lo': 2.0, 'lip_up': 1.9, 'lip_lo': 1.9}
+PARTS += [(n, '세부', 'sub', v[4]) for n, v in SUBS.items()]
 KIND = {p[0]: p[2] for p in PARTS}
+PINCH = {'chin'}                 # 가로로 좁히기·넓히기(w)를 쓰는 부드러운 부위
+
+
+def sub_zone(name, parent):
+    """부모 영역에서 세부 점의 자리·범위를 계산."""
+    _p, fu, fv, fr, _pair = SUBS[name]
+    ang = float(parent.get('ang', 0.0) or 0.0)
+    e1 = (math.cos(ang), math.sin(ang))
+    e2 = (-e1[1], e1[0])
+    rx, ry = float(parent['rx']), float(parent['ry'])
+    c = [parent['c'][0] + fu * rx * e1[0] + fv * ry * e2[0], parent['c'][1] + fu * rx * e1[1] + fv * ry * e2[1]]
+    r = max(0.004, fr * rx)
+    z = dict(c=[float(c[0]), float(c[1])], rx=float(r), ry=float(r), ang=ang)
+    if parent.get('guess') and not parent.get('user'):
+        z['guess'] = True
+    return z
 
 _EYE_L = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246]
 _EYE_R = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]
@@ -116,7 +146,14 @@ def merge_zones(auto, user, w, h):
     base = auto if auto else guess_zones(w, h)
     out, usable = {}, set()
     for name, _lbl, _kind, _pair in PARTS:
-        zb = dict(base.get(name) or {})
+        if _kind == 'sub':
+            # 세부 점: 직접 맞춘 자리가 없으면 (맞춰진) 부모 영역을 따라감
+            par = out.get(SUBS[name][0])
+            zb = sub_zone(name, par) if par else {}
+            if par and SUBS[name][0] in usable:
+                usable.add(name)
+        else:
+            zb = dict(base.get(name) or {})
         zu = (user or {}).get(name)
         if isinstance(zu, dict) and zu.get('c'):
             try:
@@ -127,17 +164,19 @@ def merge_zones(auto, user, w, h):
                 usable.add(name)
             except Exception:
                 pass
-        elif auto and name in auto:
+        elif _kind != 'sub' and auto and name in auto:
             usable.add(name)
         if zb:
             out[name] = zb
     return out, usable
 
 
-def clean_t(t):
+def clean_t(t, name=None):
     """한 부위의 변형 값을 안전 범위로. 아무 변화도 없으면 None."""
     if not isinstance(t, dict):
         return None
+    if name is not None and KIND.get(name) in ('soft', 'sub'):
+        t = dict(dx=t.get('dx', 0), dy=t.get('dy', 0), w=t.get('w', 0) if name in PINCH else 0)
 
     def f(k, lo, hi):
         try:
@@ -155,7 +194,7 @@ def clean_t(t):
 def has_ops(fd):
     if not isinstance(fd, dict):
         return False
-    return any(clean_t(v) is not None for v in (fd.get('t') or {}).values())
+    return any(k in KIND and clean_t(v, k) is not None for k, v in (fd.get('t') or {}).items())
 
 
 def apply(rgb, zones, usable, tmap):
@@ -164,7 +203,7 @@ def apply(rgb, zones, usable, tmap):
     h, w = rgb.shape[:2]
     ops = []
     for name, t in (tmap or {}).items():
-        t = clean_t(t)
+        t = clean_t(t, name) if name in KIND else None
         z = zones.get(name) if zones else None
         if t is None or z is None or name not in usable:
             continue
@@ -177,14 +216,23 @@ def apply(rgb, zones, usable, tmap):
         e2 = np.array([-e1[1], e1[0]], np.float32)
         dx, dy = t['dx'] * w, t['dy'] * w
         dn = math.hypot(dx, dy)
-        lim = (0.7 if kind == 'soft' else MOVE_MAX) * rmax
+        lim = (0.7 if kind in ('soft', 'sub') else MOVE_MAX) * rmax
         if dn > lim:
             dx, dy = dx * lim / dn, dy * lim / dn
             dn = lim
-        if kind == 'soft':
-            # 붓으로 민 것처럼: 가운데가 가장 많이. 접히지 않게 붓 크기를 움직임에 맞춰 넓힘
-            R = max(rmax, 2.2 * dn)
-            ops.append(dict(kind='soft', c=c + dx * e1 + dy * e2, e1=e1, e2=e2, R=R, dx=dx, dy=dy, reach=R))
+        if kind in ('soft', 'sub'):
+            if name in PINCH and abs(t['w']) > 1e-4:
+                # 가로로 좁히기·넓히기 (턱 끝 뾰족하게 / 넓게): 가운데 세로줄 쪽으로 모으거나 벌림.
+                # 입까지 좁아지지 않게 위쪽으로는 범위를 짧게, 중심은 턱 끝 쪽으로 조금 내려 잡음
+                pc = c + (0.3 * rmax) * e2
+                ops.append(dict(kind='pinch', ord=2, c=pc, e1=e1, e2=e2, Ru=2.1 * rmax, Rv=1.25 * rmax,
+                                w=float(np.clip(t['w'], -0.4, 0.6)), reach=2.1 * rmax))
+            if dn > 1e-6:
+                # 붓으로 민 것처럼: 가운데가 가장 많이. 접히지 않게 붓 크기를 움직임에 맞춰 넓힘
+                R = max(rmax, 2.2 * dn)
+                ax = float(SUB_WIDE.get(name, 1.0))
+                ops.append(dict(kind='soft', ord=0 if kind == 'sub' else 2, c=c + dx * e1 + dy * e2, e1=e1, e2=e2,
+                                R=R, ax=ax, dx=dx, dy=dy, reach=R * ax))
             continue
         sx = float(np.clip((1 + t['s']) * (1 + t['w']), S_MIN, S_MAX))
         sy = float(np.clip((1 + t['s']) * (1 + t['h']), S_MIN, S_MAX))
@@ -192,7 +240,7 @@ def apply(rgb, zones, usable, tmap):
         # 영역 둘레가 가장 많이 움직이는 거리 → 그 2.4배 넓이의 띠에 걸쳐 풀어야 그림이 접히지 않아요
         edge = dn + abs(sx - 1) * rx + abs(sy - 1) * ry + abs(ph) * rmax
         B = float(max(0.9 * rmax, 2.4 * edge, 4.0))
-        ops.append(dict(kind='rigid', c0=c, c=c + dx * e1 + dy * e2, e1=e1, e2=e2, rx=rx * sx, ry=ry * sy, B=B,
+        ops.append(dict(kind='rigid', ord=1, c0=c, c=c + dx * e1 + dy * e2, e1=e1, e2=e2, rx=rx * sx, ry=ry * sy, B=B,
                         sx=sx, sy=sy, cs=math.cos(ph), sn=math.sin(ph), reach=max(rx * sx, ry * sy) + B))
     if not ops:
         return rgb
@@ -204,16 +252,20 @@ def apply(rgb, zones, usable, tmap):
         return rgb
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     # 결과 그림의 각 점이 원래 그림 어디에서 오는지를 바로 계산 (옮겨 간 자리 기준). 되풀이 계산이 없어서 큰 값에서도 깨지지 않아요.
-    # 부위를 하나씩 차례로 이어 붙여요(윤곽 → 이목구비 순으로 거슬러 올라감). 겹친 부위끼리 값을 그냥 더하면 그림이 접혀요.
-    ops.sort(key=lambda o: 0 if o['kind'] == 'rigid' else 1)
+    # 부위를 하나씩 차례로 이어 붙여요. 겹친 부위끼리 값을 그냥 더하면 그림이 접혀요.
+    # 순서: 세부 점(눈머리·입꼬리…) → 이목구비 통째(눈·입…) → 윤곽(턱·볼). 세부 점을 먼저 해야 눈을 옮기거나 키울 때 같이 따라가요.
+    ops.sort(key=lambda o: o['ord'])
     X, Y = xx.copy(), yy.copy()
     for o in reversed(ops):
         ox, oy = X - o['c'][0], Y - o['c'][1]
         u = ox * o['e1'][0] + oy * o['e1'][1]
         v = ox * o['e2'][0] + oy * o['e2'][1]
         if o['kind'] == 'soft':
-            k = np.clip(1 - (u * u + v * v) / (o['R'] * o['R']), 0, 1) ** 2
+            k = np.clip(1 - ((u / o['ax']) ** 2 + v * v) / (o['R'] * o['R']), 0, 1) ** 2
             du, dv = -o['dx'] * k, -o['dy'] * k
+        elif o['kind'] == 'pinch':
+            k = np.clip(1 - (u / o['Ru']) ** 2 - (v / o['Rv']) ** 2, 0, 1) ** 2
+            du, dv = u / (1 + o['w'] * k) - u, 0.0
         else:
             # 옮겨 간 영역 안에서의 좌표 → 돌린 것을 되돌리고 → 배율을 되돌리면 원래 영역 안 좌표
             ur = u * o['cs'] + v * o['sn']

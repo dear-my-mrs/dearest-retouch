@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=274">
+<link rel="stylesheet" href="styles.css?v=275">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -1047,6 +1047,7 @@
                   </div>
                   <span class="dock-sep"></span>
                   <button class="btn btn-sm btn-ghost" id="btnLiqUndo" disabled data-tip="실행취소 (Ctrl+Z)">취소</button>
+                  <button class="btn btn-sm btn-ghost" id="btnLiqRedo" disabled data-tip="다시실행 (Ctrl+Shift+Z)">복구</button>
                   <button class="btn btn-sm btn-ghost" id="btnLiqReset" disabled>초기화</button>
                 </div>
 
@@ -1405,7 +1406,7 @@
                     <button class="btn btn-sm" style="flex:1" id="btnDfFdGo" data-tip="화면에서 부위를 직접 잡고 끌어서 만지기">화면에서 직접 만지기</button>
                     <button class="btn btn-sm btn-ghost" id="btnDfFdResetPart" disabled>이 부위 되돌리기</button>
                   </div>
-                  <div class="tiny mt-6" id="dfFdHint">부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.</div>
+                  <div class="tiny mt-6" id="dfFdHint">부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있습니다. 더블클릭하면 그 부위만 되돌립니다.</div>
                 </div>
               </div>
 
@@ -2232,7 +2233,8 @@
           <div class="kbd-row"><span>브러쉬 · 문지르기 · 광택제거 · 복원 · 스포이드</span><span class="kbd-keys"><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">G</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">I</kbd><span>/</span><kbd class="mac-kbd">Alt</kbd></span></div>
           <div class="kbd-row"><span>캔버스 회전 / 통합 원본 저장</span><span class="kbd-keys"><kbd class="mac-kbd">R</kbd><span>+드래그 /</span><kbd class="mac-kbd">Ctrl+S</kbd></span></div>
           <div class="kbd-row"><span>일괄 재생성 체크</span><span class="kbd-keys"><kbd class="mac-kbd">C</kbd><span>/</span><kbd class="mac-kbd">Shift+C</kbd></span></div>
-          <div class="kbd-row"><span>체형 · 얼굴 > 얼굴 만지기: 한 단계 되돌리기 · 부위 되돌리기</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">Z</kbd><span>/</span><span>부위 더블클릭</span></span></div>
+          <div class="kbd-row"><span>실행취소 / 다시 실행 (밀기 · 브러쉬 · 체형·얼굴 · 마스크)</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl+Z</kbd><span>/</span><kbd class="mac-kbd">Ctrl+Shift+Z</kbd><span>또는</span><kbd class="mac-kbd">Ctrl+Y</kbd></span></div>
+          <div class="kbd-row"><span>체형 · 얼굴 > 얼굴 만지기: 그 부위만 되돌리기</span><span class="kbd-keys"><span>부위 더블클릭</span></span></div>
         </div>
         <div class="kbd-sec">
           <h4>③ 보정 · ④ 자르기 · ⑤ 검수</h4>
@@ -2515,15 +2517,15 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=274"></script>
-<script src="js/output.js?v=274"></script>
-<script src="js/cull.js?v=274"></script>
-<script src="js/deform.js?v=274"></script>
-<script src="js/liquify.js?v=274"></script>
-<script src="js/brush.js?v=274"></script>
-<script src="js/nai.js?v=274"></script>
-<script src="js/retouch.js?v=274"></script>
-<script src="js/crop.js?v=274"></script>
-<script src="js/review.js?v=274"></script>
+<script src="js/core.js?v=275"></script>
+<script src="js/output.js?v=275"></script>
+<script src="js/cull.js?v=275"></script>
+<script src="js/deform.js?v=275"></script>
+<script src="js/liquify.js?v=275"></script>
+<script src="js/brush.js?v=275"></script>
+<script src="js/nai.js?v=275"></script>
+<script src="js/retouch.js?v=275"></script>
+<script src="js/crop.js?v=275"></script>
+<script src="js/review.js?v=275"></script>
 </body>
 </html>
