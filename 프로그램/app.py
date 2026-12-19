@@ -2148,7 +2148,24 @@ class Api:
 
                 wr = float(rgb.shape[1])
                 # 얼굴 부위 영역: 자동 인식 + 사용자가 자리를 맞춘 것. 비율 좌표라 어느 해상도에서나 같아요.
-                fd_auto = facedetail.auto_zones(L_prev, float(c['rgb_prev'].shape[1])) if isinstance(L_prev, np.ndarray) else None
+                if 'fd_auto' not in c:
+                    L_fd = L_prev if isinstance(L_prev, np.ndarray) else None
+                    if L_fd is None and core.nose_available():
+                        # 얼굴이 화면을 꽉 채운 클로즈업: 둘레에 여백을 붙여 다시 찾음. 얼굴 만지기 동그라미 자리에만 씀
+                        try:
+                            import face
+                            L_fd = face.landmarks_closeup(c['im_prev'])
+                        except Exception as e:
+                            _log_error('클로즈업 얼굴 찾기', e)
+                            L_fd = None
+                    c['fd_closeup'] = bool(L_fd is not None and not isinstance(L_prev, np.ndarray))
+                    try:
+                        u8p = np.ascontiguousarray((np.clip(c['rgb_prev'][..., :3], 0, 1) * 255 + 0.5).astype(np.uint8))
+                        c['fd_auto'] = facedetail.auto_zones(L_fd, float(c['rgb_prev'].shape[1]), u8p) if L_fd is not None else None
+                    except Exception as e:
+                        _log_error('얼굴 부위 자리 잡기', e)
+                        c['fd_auto'] = None
+                fd_auto = c['fd_auto']
                 fd_zones, fd_usable = facedetail.merge_zones(fd_auto, fd_cfg.get('zones'), c['size'][0], c['size'][1])
                 # 눈동자 자리는 그림에서 색으로 찾아요(원본 크기 기준, 한 번 찾으면 다시 안 찾음)
                 if 'u8_full' not in c:
@@ -2305,6 +2322,7 @@ class Api:
                     widen_warn=widen_warn,
                     fd_zones=fd_zones,
                     fd_auto=bool(fd_auto),
+                    fd_closeup=bool(c.get('fd_closeup')),
                     fd_miss=fd_miss,
                     crown_skipped=crown_skipped,
                     crown_limited=crown_limited,

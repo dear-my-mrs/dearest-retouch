@@ -58,6 +58,47 @@ def landmarks(rgb):
     return None
 
 
+def landmarks_closeup(rgb):
+    """얼굴이 화면을 꽉 채운(머리·턱이 잘린) 클로즈업용. landmarks() 가 못 찾았을 때만 써요.
+    그림 둘레에 여백을 붙여 얼굴이 작아 보이게 한 뒤 다시 찾아요. 여백을 여러 방식으로 붙여 찾은 결과가
+    서로 비슷할 때만(3번 이상) 그 가운데값을 돌려주고, 들쭉날쭉하면 None(불확실하면 안 씀).
+    정확도가 landmarks() 보다 떨어져서 얼굴 만지기의 동그라미 자리 잡기에만 써요(머리·목·어깨에는 안 씀)."""
+    import cv2
+    a = np.asarray(rgb.convert('RGB'))
+    h, w = a.shape[:2]
+    m = max(h, w)
+    found = []
+    for pad, mode in ((0.5, 'gray'), (0.5, 'rep'), (0.25, 'rep'), (0.8, 'rep'), (1.2, 'gray'), (0.5, 'refl'), (0.8, 'refl')):
+        p = int(pad * m)
+        bm = {'gray': cv2.BORDER_CONSTANT, 'rep': cv2.BORDER_REPLICATE, 'refl': cv2.BORDER_REFLECT}[mode]
+        b = cv2.copyMakeBorder(a, p, p, p, p, bm, value=(200, 200, 200))
+        s = 1024.0 / max(b.shape[:2])
+        c = cv2.resize(b, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+        try:
+            L = _run(c)
+        except Exception:
+            L = None
+        if L is None:
+            continue
+        L = L * [c.shape[1], c.shape[0]] / s - p
+        ctr = (L[33] + L[263] + L[1]) / 3            # 두 눈꼬리 + 코끝: 그림 안에 있어야 진짜 얼굴(여백에 비친 얼굴 제외)
+        if not (0 <= ctr[0] < w and 0 <= ctr[1] < h):
+            continue
+        found.append(L.astype(np.float32))
+    if len(found) < 3:
+        return None
+    A = np.stack(found)
+    for _ in range(2):
+        med = np.median(A, axis=0)
+        size = float(np.linalg.norm(med[152] - med[10])) + 1e-6
+        err = np.linalg.norm(A - med, axis=2).mean(axis=1) / size
+        keep = err < 0.12
+        if keep.sum() < 3:
+            return None
+        A = A[keep]
+    return np.median(A, axis=0).astype(np.float32)
+
+
 # ---------------------------------------------------------------- 턱선 보정
 # MediaPipe 는 실사 얼굴로 배운 거라, 애니 얼굴이 많이 기울거나 턱이 길면 '턱끝'을 입 근처로 잡는 일이 있음.
 # 그러면 목·턱·머리 보정이 엉뚱한 곳을 건드림 (턱을 목인 줄 알고 넓힘 등).

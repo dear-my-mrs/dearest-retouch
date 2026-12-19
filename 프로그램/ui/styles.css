@@ -1106,6 +1106,8 @@ details.sec[open] > .sec-h .chev { transform: rotate(0deg); }
 .fz-ring { stroke: rgba(255, 255, 255, 0.85); stroke-width: calc(1.2px * var(--k, 1)); stroke-dasharray: calc(3px * var(--k, 1)) calc(4px * var(--k, 1)); }
 .fz.soft:hover .fz-ring, .fz.soft.sel .fz-ring, .fz.soft:hover .fz-ring-sh, .fz.soft.sel .fz-ring-sh { opacity: 1; }
 .fz.soft.sel .fz-ring { stroke: var(--accent); }
+/* 이마 탭을 보고 있을 때는 이마 동그라미를 늘 보여 줌 (위 끝 = 헤어라인, 아래 끝 = 눈썹 위라는 것이 보여야 해서) */
+.fz.soft.show .fz-ring, .fz.soft.show .fz-ring-sh { opacity: 1; }
 /* 눈동자: 어디를 눈동자로 인식했는지 늘 보이게 */
 .fz.iris .fz-ring, .fz.iris .fz-ring-sh { opacity: 1; }
 .fz.iris .fz-ring { stroke-dasharray: none; }

@@ -33,7 +33,7 @@ SUBS = {
 }
 # 눈꺼풀·입술 가운데 점은 가로로 넓게 퍼지게 (한 점만 볼록 튀어나오지 않고 선 전체가 활처럼 움직이도록)
 SUB_WIDE = {'eye_l_up': 2.0, 'eye_r_up': 2.0, 'eye_l_lo': 2.0, 'eye_r_lo': 2.0, 'lip_up': 1.9, 'lip_lo': 1.9,
-            'forehead': 1.9}     # 이마: 헤어라인 전체가 활처럼 움직이게
+            'forehead': 1.9}     # 이마 좌우: 헤어라인 전체가 활처럼 움직이게
 PARTS += [(n, '세부', 'sub', v[4]) for n, v in SUBS.items()]
 # 눈동자(iris): 눈 안에서 눈동자만 따로 옮김(시선). 변형이 아니라 오려서 옮기는 방식이라 gaze.py 가 처리해요.
 PUPILS = {'pupil_l': 'eye_l', 'pupil_r': 'eye_r'}
@@ -43,7 +43,8 @@ KIND = {p[0]: p[2] for p in PARTS}
 PINCH = {'chin', 'forehead'}     # 가로로 좁히기·넓히기(w)를 쓰는 부드러운 부위
 # 좁히기·넓히기 붓: (중심을 세로로 옮기는 양, 가로 범위, 세로 범위) — 모두 영역 반지름 대비
 #   턱 끝: 중심을 턱 끝 쪽으로 조금 내리고 위로는 짧게(입이 덜 좁아지게) / 이마: 관자놀이까지 넓게, 눈썹 쪽으로는 짧게
-PINCH_SHAPE = {'chin': (0.3, 2.1, 1.25), 'forehead': (-0.25, 2.7, 1.15)}
+#   이마(2.7.11): 동그라미 = 이마 그 자체(위 끝 = 헤어라인, 아래 끝 = 눈썹 바로 위). 그래서 중심을 헤어라인 쪽으로 올려 잡음
+PINCH_SHAPE = {'chin': (0.3, 2.1, 1.25), 'forehead': (-0.9, 4.2, 1.9)}
 
 
 def sub_zone(name, parent):
@@ -70,9 +71,16 @@ _MOUTH = [61, 291, 0, 17, 13, 14, 37, 267, 84, 314]
 S_MIN, S_MAX = 0.6, 1.6          # 가로·세로 최종 배율 한계
 ROT_MAX = 25.0                   # 도
 MOVE_MAX = 1.0                   # 옮기기 한계 = 영역 큰 반지름만큼 (턱·볼은 0.7배)
-FOREHEAD_MOVE = 0.32             # 이마 옮기기 한계(반지름 대비). 눈썹 위에서 다 풀어야 해서 더 가면 이마가 접혀요
-# 이마는 눈썹 아래(눈썹·눈)가 같이 끌려가지 않게 막아요: 영역 가운데에서 아래로 (반지름의) 0.1배부터 줄어들어 0.85배에서 0
-GUARD = {'forehead': (0.1, 0.85)}
+# 이마 (2.7.11 에서 방식 바꿈). 동그라미 = 이마: 위 끝이 헤어라인, 아래 끝이 눈썹 바로 위.
+#   이마 높이(dy): 헤어라인을 내리면(+) 이마 살은 눈썹 위까지 고르게 눌리고, 헤어라인 위 머리카락은 위로 길게 늘어나요.
+#   눈썹선(동그라미 아래 끝)부터 아래는 전혀 안 움직여요. 접히지 않는 식(한 방향으로만 늘고 줄어듦)이라 크게 움직여도 돼요.
+FOREHEAD_DOWN = 1.0              # 헤어라인 내리기 한계(반지름 대비) = 이마 높이의 절반까지
+FOREHEAD_UP = 0.6                # 헤어라인 올리기 한계
+FOREHEAD_SIDE = 0.35             # 이마 좌우 한계
+FOREHEAD_REACH = 3.0             # 헤어라인 위로 머리카락이 늘어나는 범위(반지름 대비)
+FOREHEAD_LAT = (1.5, 3.4)        # 가로 범위: 이 안쪽은 전부 같이 움직이고, 바깥으로 서서히 0
+# 이마 너비·좌우는 눈썹 아래(눈썹·눈)가 같이 끌려가지 않게 막아요: 동그라미 가운데 기준 위 0.2배부터 줄어 아래 0.9배에서 0
+GUARD = {'forehead': (-0.2, 0.9)}
 
 
 def _ss(x):
@@ -89,8 +97,92 @@ def _zone(pts, rt, up, pad_x, pad_y, min_ratio, min_r):
     return cu * rt + cv_ * up, rx, ry
 
 
-def auto_zones(L, w):
-    """얼굴 랜드마크(픽셀) → 부위 영역(비율 좌표). 얼굴이 너무 작으면 None."""
+def _ramp(t):
+    """0→1 로 가는 오름: 직선 6 + 부드러운 곡선 4. 기울기가 고르게(최대 1.2) 나와서 한 곳만 심하게 눌리지 않아요."""
+    t = np.clip(t, 0, 1)
+    return 0.6 * t + 0.4 * t * t * (3 - 2 * t)
+
+
+def _ramp_d(t):
+    return np.where((t > 0) & (t < 1), 0.6 + 2.4 * t * (1 - t), 0.0)
+
+
+_BROW_TOP = [70, 63, 105, 66, 107, 300, 293, 334, 296, 336]
+_SKIN_PTS = [50, 280, 205, 425, 6, 197, 199, 175, 9, 151, 118, 347, 101, 330]   # 볼 · 콧등 · 턱 · 미간
+
+
+def forehead_zone(u8, L):
+    """이마 동그라미(가운데 px, 반지름 px, 그림에서 찾았는지). 위 끝 = 헤어라인, 아래 끝 = 눈썹 바로 위.
+    MediaPipe 의 얼굴 맨 위 점은 만화 그림에서 이마 한가운데쯤에 찍혀서(헤어라인보다 한참 아래) 못 써요.
+    그래서 눈썹 위에서 위쪽으로 '살색이 이어지는 높이'를 세로줄마다 재고, 여러 줄이 같은 높이로 모이는 곳을 헤어라인으로 봐요
+    (앞머리가 덮은 줄은 바로 끊기고, 이마가 드러난 줄만 헤어라인까지 올라감). 못 찾으면 눈썹 위로 얼굴 높이의 27% 를 어림."""
+    L = np.asarray(L, np.float32)
+    chin, top = L[152], L[10]
+    fh = float(np.linalg.norm(top - chin))
+    up = (top - chin) / fh
+    rt = np.array([-up[1], up[0]], np.float32)
+    bv = (L[_BROW_TOP] - chin) @ up
+    bu = (L[_BROW_TOP] - chin) @ rt
+    base_v = float(bv.max()) + 0.02 * fh                 # 가장 높은 눈썹 점 바로 위
+    u0, u1 = float(bu.min()), float(bu.max())
+    found = None
+    try:
+        if u8 is not None:
+            h, w = u8.shape[:2]
+            lab = cv2.cvtColor(np.ascontiguousarray(u8[..., :3]), cv2.COLOR_RGB2LAB).astype(np.float32)
+            pr = max(2, int(0.02 * fh))
+            pal = []
+            for i in _SKIN_PTS:                          # 살색 견본 (선이 지나가는 조각은 뺌)
+                x, y = int(L[i][0]), int(L[i][1])
+                if pr <= x < w - pr and pr <= y < h - pr:
+                    pt = lab[y - pr:y + pr + 1, x - pr:x + pr + 1].reshape(-1, 3)
+                    if pt[:, 0].std() < 9:
+                        pal.append(np.median(pt, axis=0))
+            if len(pal) >= 3:
+                pal = np.array(pal, np.float32)
+                step = max(1.0, fh / 400.0)
+                nu = int((u1 - u0) / step) + 1
+                nv = int(0.6 * fh / step)
+                U = u0 + np.arange(nu, dtype=np.float32) * step
+                V = base_v + np.arange(nv, dtype=np.float32) * step
+                px = chin[0] + U[None, :] * rt[0] + V[:, None] * up[0]
+                py = chin[1] + U[None, :] * rt[1] + V[:, None] * up[1]
+                inside = (px >= 0) & (px < w - 1) & (py >= 0) & (py < h - 1)
+                strip = cv2.remap(lab, px.astype(np.float32), py.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+                df = strip[:, :, None, :] - pal[None, None, :, :]
+                wl = np.where(df[..., 0] < 0, 0.3, 0.6)  # 머리카락 그늘이 진 이마는 볼보다 어두움 → 어두운 쪽은 너그럽게
+                d = np.sqrt((df[..., 0] * wl) ** 2 + df[..., 1] ** 2 + df[..., 2] ** 2).min(-1)
+                skin = ((d < 13) & inside).astype(np.uint8)
+                k = max(1, int(0.012 * fh / step)) * 2 + 1
+                skin = cv2.morphologyEx(skin, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))   # 이마를 가로지르는 가는 머리카락 선은 메움
+                win = max(2, int(0.035 * fh / step))
+                cs = np.cumsum(np.vstack([np.zeros((1, nu), np.float32), skin.astype(np.float32)]), axis=0)
+                hair = (cs[win:] - cs[:-win]) / win < 0.35
+                first = np.where(hair.any(axis=0), hair.argmax(axis=0), nv)     # nv = 끝까지 살색(화면 밖으로 나감 등) → 못 믿음
+                hts = first.astype(np.float32) * step
+                cand = (hts >= 0.10 * fh) & (hts <= 0.45 * fh) & (first < nv - win)
+                if cand.sum() >= max(4, 0.12 * nu):
+                    hs = np.sort(hts[cand])
+                    band = 0.05 * fh                     # 같은 높이(±2.5%)에 가장 많은 줄이 모인 곳
+                    cnt = np.searchsorted(hs, hs + band, side='right') - np.arange(len(hs))
+                    i0 = int(cnt.argmax())
+                    if cnt[i0] >= max(4, 0.12 * nu):
+                        lo, hi = hs[i0], hs[i0] + band
+                        sel = cand & (hts >= lo) & (hts <= hi)
+                        found = (float(np.median(hts[sel])) + 0.015 * fh, float(np.median(U[sel])))
+    except Exception:
+        found = None
+    if found:
+        H, uc = found
+    else:
+        H, uc = 0.27 * fh, float((u0 + u1) / 2)
+    r = H / 2
+    c = chin + uc * rt + (base_v + r) * up
+    return c, r, bool(found)
+
+
+def auto_zones(L, w, u8=None):
+    """얼굴 랜드마크(픽셀) → 부위 영역(비율 좌표). 얼굴이 너무 작으면 None. u8: 같은 크기의 그림(이마 헤어라인을 찾는 데 씀)."""
     if L is None or len(L) < 468:
         return None
     L = np.asarray(L, np.float32)
@@ -121,9 +213,9 @@ def auto_zones(L, w):
     put('mouth', c, rx, ry)
     r = 0.17 * fh
     put('chin', chin + up * 0.05 * fh, r, r)
-    # 이마: 얼굴 맨 위 점(헤어라인 가운데쯤) 바로 아래. 눈썹이 같이 끌려가지 않게 위쪽에 둠
-    r = 0.2 * fh
-    put('forehead', top - up * 0.06 * fh, r, r)
+    # 이마: 동그라미 = 이마(위 끝 헤어라인 ~ 아래 끝 눈썹 바로 위). 헤어라인은 그림에서 찾음
+    fc, fr, _hit = forehead_zone(u8, L)
+    put('forehead', fc, fr, fr)
     r = 0.2 * fh
     put('jaw_l', L[172], r, r); put('jaw_r', L[397], r, r)
     put('cheek_l', L[132], r, r); put('cheek_r', L[361], r, r)
@@ -151,7 +243,7 @@ def guess_zones(w, h):
     put('brow_l', -0.25, -0.22, 0.16, 0.05); put('brow_r', 0.25, -0.22, 0.16, 0.05)
     put('nose', 0.0, 0.14, 0.09, 0.08); put('mouth', 0.0, 0.3, 0.16, 0.075)
     put('chin', 0.0, 0.47, 0.17, 0.17)
-    put('forehead', 0.0, -0.44, 0.2, 0.2)
+    put('forehead', 0.0, -0.36, 0.13, 0.13)
     put('jaw_l', -0.3, 0.33, 0.2, 0.2); put('jaw_r', 0.3, 0.33, 0.2, 0.2)
     put('cheek_l', -0.4, 0.12, 0.2, 0.2); put('cheek_r', 0.4, 0.12, 0.2, 0.2)
     return z
@@ -289,9 +381,16 @@ def apply(rgb, zones, usable, tmap):
         dx, dy = t['dx'] * w, t['dy'] * w
         dn = math.hypot(dx, dy)
         lim = (0.7 if kind in ('soft', 'sub') else MOVE_MAX) * rmax
-        if name == 'forehead':
-            lim = FOREHEAD_MOVE * rmax
         guard = (c, e2, GUARD[name][0] * rmax, GUARD[name][1] * rmax) if name in GUARD else None
+        zc = c
+        if name == 'forehead':
+            # 이마 높이(dy)는 따로: 헤어라인을 내리고 올림. 좌우(dx)·너비(w)는 아래의 붓 방식 그대로
+            d = float(np.clip(dy, -FOREHEAD_UP * rmax, FOREHEAD_DOWN * rmax))
+            if abs(d) > 1e-6:
+                ops.append(dict(kind='fore', ord=2, c=zc, e1=e1, e2=e2, r=rmax, d=d, reach=(FOREHEAD_REACH + 1.6) * rmax))
+            dx, dy = float(np.clip(dx, -FOREHEAD_SIDE * rmax, FOREHEAD_SIDE * rmax)), 0.0
+            dn = abs(dx)
+            c = zc - 0.6 * rmax * e2                     # 좌우로 밀 때의 붓 중심은 헤어라인 쪽
         if dn > lim:
             dx, dy = dx * lim / dn, dy * lim / dn
             dn = lim
@@ -300,12 +399,12 @@ def apply(rgb, zones, usable, tmap):
                 # 가로로 좁히기·넓히기 (턱 끝 뾰족하게 / 넓게): 가운데 세로줄 쪽으로 모으거나 벌림.
                 # 입까지 좁아지지 않게 위쪽으로는 범위를 짧게, 중심은 턱 끝 쪽으로 조금 내려 잡음
                 off_v, ru, rv = PINCH_SHAPE.get(name, PINCH_SHAPE['chin'])
-                pc = c + (off_v * rmax) * e2
+                pc = zc + (off_v * rmax) * e2
                 ops.append(dict(kind='pinch', ord=2, c=pc, e1=e1, e2=e2, Ru=ru * rmax, Rv=rv * rmax,
                                 w=float(np.clip(t['w'], -0.4, 0.6)), reach=ru * rmax, guard=guard))
             if dn > 1e-6:
                 # 붓으로 민 것처럼: 가운데가 가장 많이. 접히지 않게 붓 크기를 움직임에 맞춰 넓힘
-                R = max(rmax, 2.2 * dn)
+                R = max((1.5 if name == 'forehead' else 1.0) * rmax, 2.2 * dn)
                 ax = float(SUB_WIDE.get(name, 1.0))
                 ops.append(dict(kind='soft', ord=0 if kind == 'sub' else 2, c=c + dx * e1 + dy * e2, e1=e1, e2=e2,
                                 R=R, ax=ax, dx=dx, dy=dy, reach=R * ax, guard=guard))
@@ -340,7 +439,34 @@ def apply(rgb, zones, usable, tmap):
         if o.get('guard') is not None:
             gc, ge, g0, g1 = o['guard']
             gk = 1 - _ss(((X - gc[0]) * ge[0] + (Y - gc[1]) * ge[1] - g0) / max(g1 - g0, 1e-3))
-        if o['kind'] == 'soft':
+        if o['kind'] == 'fore':
+            # 이마 높이. v: 동그라미 가운데에서 아래로(+). 헤어라인 = -r, 눈썹선 = +r.
+            # 원래 자리 v 의 점은 v + D·g(v) 로 감: g = 헤어라인에서 1, 눈썹선에서 0, 헤어라인 위로 T 만큼 올라가면 0.
+            # 여기서는 거꾸로(옮겨 간 자리 → 원래 자리) 풀어야 해서 뉴턴법으로 몇 번 되풀이해요(한 방향으로만 늘고 줄어서 답이 하나).
+            r = o['r']
+            la, lb = FOREHEAD_LAT
+            lat = 1 - _ss((np.abs(u) / r - la) / (lb - la))
+            # 줄마다: 헤어라인에서 위로 그림 끝까지 남은 거리. 머리가 잘린 그림은 그 안에서만 늘리고 줄임
+            qx = o['c'][0] + u * o['e1'][0] - r * o['e2'][0]
+            qy = o['c'][1] + u * o['e1'][1] - r * o['e2'][1]
+            ddx, ddy = -o['e2'][0], -o['e2'][1]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                tx = np.where(ddx > 1e-6, (w - 1 - qx) / ddx, np.where(ddx < -1e-6, -qx / ddx, np.inf))
+                ty = np.where(ddy > 1e-6, (h - 1 - qy) / ddy, np.where(ddy < -1e-6, -qy / ddy, np.inf))
+            T = np.clip(np.minimum(np.minimum(tx, ty) - 1.0, FOREHEAD_REACH * r), 1e-3, None).astype(np.float32)
+            if o['d'] > 0:
+                D = np.minimum(o['d'] * lat, 1.0 * T)        # 위쪽 머리카락이 2배 넘게 늘어나지 않게
+            else:
+                D = -np.minimum(-o['d'] * lat, 0.5 * T)      # 위쪽 머리카락이 절반 넘게 눌리지 않게
+            vs = v.copy()
+            for _ in range(8):
+                t_in = (vs + r) / (2 * r)
+                t_up = (-r - vs) / T
+                g = np.where(vs > r, 0.0, np.where(vs >= -r, 1 - _ramp(t_in), 1 - _ramp(t_up)))
+                gd = np.where(vs > r, 0.0, np.where(vs >= -r, -_ramp_d(t_in) / (2 * r), _ramp_d(t_up) / T))
+                vs = vs - (vs + D * g - v) / np.maximum(1 + D * gd, 0.2)
+            du, dv = 0.0, (vs - v).astype(np.float32)
+        elif o['kind'] == 'soft':
             k = np.clip(1 - ((u / o['ax']) ** 2 + v * v) / (o['R'] * o['R']), 0, 1) ** 2 * gk
             du, dv = -o['dx'] * k, -o['dy'] * k
         elif o['kind'] == 'pinch':
@@ -361,11 +487,15 @@ def apply(rgb, zones, usable, tmap):
         X = X + du * o['e1'][0] + dv * o['e2'][0]
         Y = Y + du * o['e1'][1] + dv * o['e2'][1]
     Dx, Dy = X - xx, Y - yy
-    # 화면 가장자리는 움직이지 않게 (밖에서 끌어올 그림이 없음)
-    edge = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy))
-    f = _ss(edge / 6.0)
+    # 화면 가장자리: 밖에서 끌어올 그림이 없으니, 가장자리까지 남은 거리의 절반보다 멀리서는 못 끌어오게 해요.
+    # (예전에는 가장자리 6px 띠만 통째로 멈췄는데, 이마처럼 넓게 움직이면 그 띠 옆이 계단처럼 찢어졌음)
+    # 가장자리를 따라 미끄러지는 방향은 막지 않아요.
+    ex = np.minimum(xx, w - 1 - xx) * 0.5
+    ey = np.minimum(yy, h - 1 - yy) * 0.5
+    Dx = np.clip(Dx, -ex, ex)
+    Dy = np.clip(Dy, -ey, ey)
     src = np.ascontiguousarray(rgb.astype(np.float32))
-    patch = cv2.remap(src, (xx + Dx * f).astype(np.float32), (yy + Dy * f).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    patch = cv2.remap(src, (xx + Dx).astype(np.float32), (yy + Dy).astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     out = src.copy()
     out[y0:y1, x0:x1] = np.clip(patch, 0, 1)
     return out

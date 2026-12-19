@@ -442,7 +442,7 @@ window.DEFORM = (() => {
   const FD_PINCH = ['chin', 'forehead'];     // 가로로 좁히기·넓히기(w)가 되는 부드러운 부위
   const FD_GROUPS = {
     forehead: [
-      { zs: ['forehead'], k: 'dy', label: '이마 높이', sign: -1, hint: '− 좁게 / + 넓게' },
+      { zs: ['forehead'], k: 'dy', label: '이마 높이', sign: -1, hint: '− 낮게(헤어라인 내림) / + 높게' },
       { zs: ['forehead'], k: 'w', label: '이마 너비', hint: '− 좁게 / + 넓게' },
       { zs: ['forehead'], k: 'dx', label: '이마 좌우' },
     ],
@@ -505,6 +505,7 @@ window.DEFORM = (() => {
 
   let fdZones = null;         // 서버가 알려 준 부위 영역 (자동 인식 + 직접 맞춘 자리)
   let fdAuto = false;         // 얼굴 자동 인식 성공 여부
+  let fdCloseup = false;      // 얼굴이 화면에 꽉 찬 그림이라 여백을 붙여서 찾았는지(자리가 덜 정확함)
   let fdSel = null;           // 화면에서 고른 부위
   let fdGroup = 'eye';
   let fdSide = 'l';
@@ -530,17 +531,28 @@ window.DEFORM = (() => {
     const z = fdZones && fdZones[name];
     return !!z && (!z.guess || !!z.user);
   }
-  function fdLim(name) {
+  // 이마(2.7.11): 동그라미 = 이마(위 끝 헤어라인 ~ 아래 끝 눈썹 위). 높이는 헤어라인을 내리고(반지름만큼 = 이마 절반까지) 올림(0.6배까지).
+  // facedetail.py 의 FOREHEAD_DOWN · FOREHEAD_UP · FOREHEAD_SIDE 와 같이 맞출 것
+  const FH_DOWN = 1.0, FH_UP = 0.6, FH_SIDE = 0.35;
+  function fdLim(name, k, val) {
     const z = fdZones && fdZones[name];
     if (!z) return 0;
     if (FD[name].kind === 'iris') return 1.2 * z.rx;       // 눈동자: 반지름의 1.2배까지
-    if (name === 'forehead') return 0.32 * Math.max(z.rx, z.ry);   // 이마: 눈썹 위에서 다 풀어야 해서 조금만
+    if (name === 'forehead') {
+      const r = Math.max(z.rx, z.ry);
+      if (k === 'dx') return FH_SIDE * r;
+      return (val < 0 ? FH_UP : FH_DOWN) * r;
+    }
     return (fdSoft(name) ? 0.7 : 1.0) * Math.max(z.rx, z.ry);
   }
   function fdPutT(name, t) {
     const lim = fdLim(name);
     const dn = Math.hypot(t.dx, t.dy);
-    if (lim > 0 && dn > lim) { t.dx *= lim / dn; t.dy *= lim / dn; }
+    if (name === 'forehead') {
+      const z = fdZones && fdZones[name];
+      const r = z ? Math.max(z.rx, z.ry) : 0;
+      if (r > 0) { t.dx = clamp(t.dx, -FH_SIDE * r, FH_SIDE * r); t.dy = clamp(t.dy, -FH_UP * r, FH_DOWN * r); }
+    } else if (lim > 0 && dn > lim) { t.dx *= lim / dn; t.dy *= lim / dn; }
     t.s = clamp(t.s, -0.4, 0.6); t.w = clamp(t.w, -0.4, 0.6); t.h = clamp(t.h, -0.4, 0.6);
     t.rot = clamp(t.rot, -FD_ROT_MAX, FD_ROT_MAX);
     if (fdSoft(name)) { t.s = 0; t.h = 0; t.rot = 0; if (!FD_PINCH.includes(name)) t.w = 0; }
@@ -626,7 +638,15 @@ window.DEFORM = (() => {
     const z = fdZones && fdZones[name];
     if (!z) return null;
     let cx = z.c[0], cy = z.c[1], rx = z.rx, ry = z.ry, ang = z.ang || 0;
-    if (!base) {
+    if (!base && name === 'forehead') {
+      // 이마: 헤어라인(위 끝)만 내려오고 눈썹 쪽(아래 끝)은 그대로 → 동그라미가 위에서 눌린 모양
+      const t = fdT(name);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const half = t.dy / 2;
+      cx += t.dx * c - half * s;
+      cy += t.dx * s + half * c;
+      ry = Math.max(0.2 * ry, ry - half);
+    } else if (!base) {
       const t = fdT(name);
       const c = Math.cos(ang), s = Math.sin(ang);
       cx += t.dx * c - t.dy * s;
@@ -677,7 +697,7 @@ window.DEFORM = (() => {
     const t = fdT(name);
     const sg = fdRowSign(row, name);
     if (row.k === 'dx' || row.k === 'dy') {
-      const lim = fdLim(name);
+      const lim = fdLim(name, row.k, t[row.k]);
       return lim > 0 ? Math.round(sg * t[row.k] / lim * 100) : 0;
     }
     if (row.k === 'rot') return Math.round(sg * t.rot);
@@ -687,7 +707,7 @@ window.DEFORM = (() => {
     const name = fdRowZone(row);
     const t = fdT(name);
     const sg = fdRowSign(row, name);
-    if (row.k === 'dx' || row.k === 'dy') t[row.k] = sg * (v / 100) * fdLim(name);
+    if (row.k === 'dx' || row.k === 'dy') t[row.k] = sg * (v / 100) * fdLim(name, row.k, sg * v);
     else if (row.k === 'rot') t.rot = sg * v;
     else t[row.k] = v / 100;
     fdPutT(name, t);
@@ -786,7 +806,12 @@ window.DEFORM = (() => {
       if (fdZones && !fdAuto && !Object.keys(cfg.fd.zones).length) {
         hint.textContent = '이 그림은 얼굴을 자동으로 찾지 못했습니다. [화면에서 직접 만지기] → 위쪽 [자리 맞추기]를 켜고 동그라미를 눈 · 코 · 입 위에 올린 뒤 만져 주세요.';
       } else if (pinMode === 'face' && fdPlace) {
-        hint.textContent = '자리 맞추기: 동그라미를 끌어 부위 위에 올리고, 둘레의 점으로 크기를 맞춥니다. 그림은 바뀌지 않습니다.';
+        hint.textContent = fdGroup === 'forehead'
+          ? '자리 맞추기: 이마 동그라미의 위 끝을 헤어라인에, 아래 끝을 눈썹 바로 위에 맞춥니다(가운데 점을 끌어 옮기고, 옆의 점으로 크기). 그림은 바뀌지 않습니다.'
+          : '자리 맞추기: 동그라미를 끌어 부위 위에 올리고, 둘레의 점으로 크기를 맞춥니다. 그림은 바뀌지 않습니다.';
+      } else if (fdGroup === 'forehead') {
+        hint.textContent = (fdCloseup ? '얼굴이 화면에 꽉 찬 그림이라 자리가 조금 어긋날 수 있습니다. ' : '') +
+          '이마 동그라미의 위 끝이 헤어라인, 아래 끝이 눈썹 바로 위입니다. 이마 높이를 줄이면 헤어라인이 내려오고 눈썹 아래는 그대로입니다. 동그라미가 이마와 안 맞으면 [화면에서 직접 만지기] → [자리 맞추기]로 맞춰 주세요.';
       } else {
         hint.textContent = '부위를 끌면 옮겨지고, 둘레의 점을 끌면 크기 · 가로 · 세로 · 기울기가 바뀝니다. 눈 · 입 안의 작은 점은 그 점만 따로 끌 수 있고, 눈동자 동그라미를 끌면 시선이 바뀝니다. 더블클릭하면 그 부위만 되돌립니다.';
       }
@@ -829,7 +854,8 @@ window.DEFORM = (() => {
       if (isSub && P.g !== fdGroup) return;
       const sel = fdSel === name;
       const pairSel = !sel && fdLink && !fdPlace && fdSel && FD[fdSel].pair === name;
-      const cls = ['fz', isIris ? 'soft sub iris' : (isSub ? 'soft sub' : P.kind), sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : ''].join(' ');
+      const isFh = name === 'forehead';
+      const cls = ['fz', isIris ? 'soft sub iris' : (isSub ? 'soft sub' : P.kind), sel ? 'sel' : '', pairSel ? 'pair' : '', (z.guess && !z.user) ? 'guess' : '', !fdIsZero(cfg.fd.t[name]) ? 'on' : '', (isFh && fdGroup === 'forehead') ? 'show' : ''].join(' ');
       const deg = g.ang * 180 / Math.PI;
       const rx = g.rx * K, ry = g.ry * K;
       const side = P.side ? (P.side === 'l' ? ' (왼쪽)' : ' (오른쪽)') : '';
@@ -846,13 +872,20 @@ window.DEFORM = (() => {
             `<circle class="fz-h" data-h="h" cx="0" cy="${f(ry)}" r="${hr}"><title>세로</title></circle>` +
             `<circle class="fz-h" data-h="s" cx="${f(rx * 0.7071)}" cy="${f(ry * 0.7071)}" r="${hr}"><title>크기</title></circle>`;
         }
+      } else if (isFh) {
+        // 이마: 동그라미 위 끝 = 헤어라인, 아래 끝 = 눈썹 위. 손잡이 점은 헤어라인에(끌면 헤어라인이 따라옴). 자리 맞추기 때는 가운데
+        const hy = fdPlace ? 0 : -ry;
+        html += `<ellipse class="fz-ring-sh" rx="${f(rx)}" ry="${f(ry)}"/><ellipse class="fz-ring" rx="${f(rx)}" ry="${f(ry)}"/>` +
+          `<circle class="fz-hit" data-h="body" cx="0" cy="${f(hy)}" r="${f(Math.max(rx * 0.3, 12 * u))}"/>` +
+          `<circle class="fz-dot" cx="0" cy="${f(hy)}" r="${f(5.5 * u)}"/>`;
+        if (sel && fdPlace) html += `<circle class="fz-h" data-h="s" cx="${f(rx)}" cy="0" r="${hr}"><title>범위</title></circle>`;
       } else {
         html += `<circle class="fz-ring-sh" r="${f(rx)}"/><circle class="fz-ring" r="${f(rx)}"/>` +
           `<circle class="fz-hit" data-h="body" r="${f(isIris ? Math.max(rx * 0.85, 8 * u) : (isSub ? 8 * u : Math.max(rx * 0.4, 11 * u)))}"/>` +
           `<circle class="fz-dot" r="${f((isSub ? 4 : 5.5) * u)}"/>`;
         if (sel && fdPlace) html += `<circle class="fz-h" data-h="s" cx="${f(rx)}" cy="0" r="${hr}"><title>범위</title></circle>`;
       }
-      const ly = (P.kind === 'rigid' ? ry : 9 * u) + (sel && P.kind === 'rigid' ? 25 : 16) * u;
+      const ly = (P.kind === 'rigid' ? ry : 9 * u) + (sel && P.kind === 'rigid' ? 25 : 16) * u + (isFh && !fdPlace ? -ry : 0);
       html += `<text class="fz-lbl" transform="rotate(${f(-deg)})" x="0" y="${f(ly)}" font-size="${f(11 * u)}" stroke-width="${f(3 * u)}">${P.label}${side}</text>`;
       html += '</g>';
     });
@@ -941,6 +974,7 @@ window.DEFORM = (() => {
       }
       t.dx = d.t0.dx + mu;
       t.dy = d.t0.dy + mv;
+      if (d.name === 'forehead') t.dx = d.t0.dx;   // 이마 손잡이는 헤어라인을 위아래로만(좌우는 슬라이더로). 얼굴이 기운 그림에서 같이 밀리지 않게
     } else if (d.h === 'w') {
       t.w = Math.abs(lu) / Math.max(1e-6, d.z0.rx) / (1 + t.s) - 1;
     } else if (d.h === 'h') {
@@ -1249,7 +1283,7 @@ window.DEFORM = (() => {
     holdOrig = false;
     natW = 0; natH = 0;
     if (cfg.fd) cfg.fd.zones = {};
-    fdZones = null; fdAuto = false; fdSel = null; fdDrag = null;
+    fdZones = null; fdAuto = false; fdCloseup = false; fdSel = null; fdDrag = null;
     crownSkipped = false; crownLimited = false; fdMiss = [];
     resetSliders(false);
     if (!path) {
@@ -1303,6 +1337,7 @@ window.DEFORM = (() => {
         Object.keys(cfg.fd.zones).forEach(n => { zs[n] = Object.assign({}, cfg.fd.zones[n], { user: true }); });
         fdZones = zs;
         fdAuto = !!r.fd_auto;
+        fdCloseup = !!r.fd_closeup;
         syncFdPanel();
       }
       if (tok !== _reqToken && !wantPins && !wantZones) return;
