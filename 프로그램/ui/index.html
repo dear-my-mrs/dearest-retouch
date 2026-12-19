@@ -1,0 +1,2489 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>보정 작업실</title>
+<link rel="stylesheet" href="styles.css?v=273">
+</head>
+<body>
+<div class="app" id="appRoot">
+
+  <!-- ===================== 고정 macOS 신호등 (사이드바를 접어도 절대 사라지지 않음) ===================== -->
+  <div class="win-lights">
+    <div class="lights">
+      <button class="light c" id="winClose" data-tip="닫기"></button>
+      <button class="light m" id="winMin" data-tip="최소화"></button>
+      <button class="light x" id="winMax" data-tip="최대화 / 복원"></button>
+    </div>
+  </div>
+
+  <!-- ===================== 왼쪽 macOS 풀-하이트 사이드바 ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-top pywebview-drag-region" id="sbTopDrag"></div>
+
+    <div class="sb-section-head">
+      <span class="sb-h-label">소스 폴더</span>
+      <div class="sb-h-acts">
+        <button class="iconbtn" id="btnAddFolder" data-tip="폴더 추가 (Ctrl+O)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+        </button>
+        <button class="iconbtn" id="btnAddFiles" data-tip="개별 파일 추가">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5h6M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="sb-scroll">
+      <div class="side-list" id="srcList"></div>
+    </div>
+
+    <div class="sb-foot">
+      <div class="sb-foot-bar hidden" id="exclRow">
+        <span class="tiny" id="exclInfo">제외됨 0장</span>
+        <button class="linkbtn inline" id="btnClearExcl">모두 포함</button>
+      </div>
+      <div class="sb-foot-bar">
+        <span class="sb-stat" id="sideTotal">0장</span>
+        <div class="row" style="gap:2px;">
+          <button class="uppill hidden" id="btnUpdate">업데이트</button>
+          <span class="tiny" id="verPill" style="margin-right:2px;">v2.5.0</span>
+          <button class="iconbtn" id="btnAppPrefs" data-tip="환경 설정 (하위 폴더 · 그래픽카드)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================== 오른쪽 통합 52px macOS 툴바 + 작업 공간 ===================== -->
+  <div class="main-col">
+    <header class="topbar pywebview-drag-region" id="mainTopbar">
+      <div class="top-left">
+        <button class="iconbtn" id="btnToggleSide" data-tip="사이드바 보기/숨기기 (Ctrl+B)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.4"/><path d="M9 5v14"/><path d="M5.6 8.5H7M5.6 11H7"/></svg>
+        </button>
+        <div class="top-ttl">
+          <b id="ttlName">보정 작업실</b>
+          <span id="ttlSub">폴더를 추가해 주세요</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="mainNav">
+        <button class="nav-tab active" data-tab="output" data-tip="NAI 오토세이버 Direct API 다중 병렬 생성 (Ctrl+1)">출력 <span class="tab-badge out-live-badge hidden" id="outNavBadge">●</span></button>
+        <button class="nav-tab" data-tab="cull" data-tip="얼굴 선별 · 오토세이버 비교 (Ctrl+2)">셀렉</button>
+        <button class="nav-tab" data-tab="nai" data-tip="부분수정 · 체형/얼굴(머리 작게·어깨) · 픽셀 유동화 · 광택제거 · 브러쉬 통합 편집 (Ctrl+3)">한장 편집</button>
+        <button class="nav-tab" data-tab="retouch" data-tip="색감 프리셋 · 광택 · 2배 확대 (Ctrl+4)">보정</button>
+        <button class="nav-tab" data-tab="crop" data-tip="얼굴 중심 프레임 자르기 (Ctrl+5)">자르기</button>
+        <button class="nav-tab" data-tab="review" data-tip="일괄 처리 전후 검수 (Ctrl+6)">검수 <span class="tab-badge hidden" id="rvBadge">0</span></button>
+      </nav>
+
+      <div class="top-right">
+        <button class="btn btn-sm" id="btnTopNaiMacro" data-tip="체크·셀렉한 그림을 프리셋으로 일괄 재생성">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4M22 5h-4"/></svg>
+          <span>NAI 매크로</span>
+        </button>
+        <button class="btn btn-sm" id="btnRenameModal" data-tip="파일 이름 끝의 (12), [2] 연번 정리">이름 정리</button>
+        <button class="iconbtn" id="btnShortcuts" data-tip="단축키 안내 (?)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2.4"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
+        </button>
+        <button class="iconbtn" id="btnThemeToggle" data-tip="라이트 / 다크 모드 전환">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-area">
+
+      <!-- ================= TAB 0: 출력 (NAI 오토세이버 Direct API 다중 병렬 스튜디오) ================= -->
+      <section class="tab-view active" id="tab-output">
+        <div class="out-shell">
+          <!-- 상단 서브 툴바 -->
+          <div class="out-subbar">
+            <div class="seg" id="outSubSeg">
+              <button type="button" class="active" data-sub="auto">바로 생성</button>
+              <button type="button" data-sub="combo">조합</button>
+              <button type="button" data-sub="queue">대기열 <span class="out-cnt-pill" id="outQueuePill">0</span></button>
+              <button type="button" data-sub="i2i">폴더 i2i</button>
+              <button type="button" data-sub="regen">기록 재생성</button>
+              <button type="button" data-sub="memo">메모</button>
+              <button type="button" data-sub="settings">저장·설정</button>
+            </div>
+
+            <div class="out-act-status" id="outActBox">
+              <span class="out-act-dot" id="outActDot"></span>
+              <span class="out-act-txt" id="outActTxt">대기 중</span>
+              <div class="out-act-bar hidden" id="outActBarWrap"><div id="outActBar"></div></div>
+              <div class="out-act-pop hidden" id="outActPop"></div>
+            </div>
+
+            <div class="row" style="margin-left:auto;gap:6px;flex-shrink:0;">
+              <button type="button" class="btn btn-sm" id="btnOutSoundQuick" data-tip="시작·완료 알림음 켜기/끄기 (우클릭: 소리 들어보기)">
+                <svg id="icoOutSoundOn" width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M11.2 5.4C12.1 6.2 12.6 7.1 12.6 8C12.6 8.9 12.1 9.8 11.2 10.6M12.9 3.6C14.3 4.8 15 6.3 15 8C15 9.7 14.3 11.2 12.9 12.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                <svg id="icoOutSoundOff" class="hidden" width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M11.2 5.8L14.6 9.2M14.6 5.8L11.2 9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </button>
+              <button type="button" class="btn btn-sm" id="btnOutKeysModal" data-tip="NAI API 키 여러 개 등록 · 병렬 출력 계정 관리">
+                <span class="sdot" id="outKeyDot" style="background:var(--warn);"></span>
+                <span id="outKeyBtnTxt">API 키 0개</span>
+              </button>
+              <button type="button" class="btn btn-sm" id="btnOutOpenFolder" data-tip="저장 폴더를 탐색기로 열기">폴더 열기</button>
+              <button type="button" class="btn btn-sm" id="btnOutToggleFeed" data-tip="오른쪽 실시간 병렬 워커 · 출력 피드 접기/펼치기">실시간 피드</button>
+              <button type="button" class="btn btn-bad btn-sm hidden" id="btnOutStop">정지</button>
+            </div>
+          </div>
+
+          <div class="out-body">
+            <!-- 메인 편집 영역 (7개 서브 패널) -->
+            <div class="out-main">
+
+              <!-- [1] 바로 생성 -->
+              <div class="out-pane active" data-out-pane="auto">
+                <div class="out-scroll">
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>저장 · 생성 횟수</span>
+                      <button type="button" class="btn btn-primary btn-sm" id="btnOutStartAuto">바로 생성 시작</button>
+                    </div>
+                    <div class="out-grid-2">
+                      <div class="out-field">
+                        <label>저장 이름 <small class="tiny">_ 앞부분이 캐릭터 폴더명이 돼요</small></label>
+                        <input type="text" id="outAutoName" placeholder="예: 소란_교실 웃음">
+                      </div>
+                      <div class="out-field">
+                        <label>생성 장수 <small class="tiny" id="outAutoEtaInfo" style="color:var(--accent);font-weight:600;"></small></label>
+                        <div class="row" style="gap:6px;">
+                          <div class="seg" id="outAutoCountSeg">
+                            <button type="button" data-cm="forever">멈출 때까지</button>
+                            <button type="button" class="active" data-cm="count">장수 지정</button>
+                          </div>
+                          <input type="number" id="outAutoCount" min="1" max="9999" value="20" style="width:84px;">
+                          <span class="tiny">장</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="out-grid-4 mt-6">
+                      <div class="out-field">
+                        <label>모델 · Effort</label>
+                        <select id="outAutoModel"></select>
+                      </div>
+                      <div class="out-field">
+                        <label>해상도</label>
+                        <select id="outAutoRes"></select>
+                      </div>
+                      <div class="out-field">
+                        <label>스텝 / 가이던스</label>
+                        <div class="row" style="gap:4px;">
+                          <input type="number" id="outAutoSteps" min="1" max="50" value="28" title="Steps">
+                          <input type="number" id="outAutoGuidance" min="0" max="12" step="0.1" value="5.0" title="Guidance">
+                        </div>
+                      </div>
+                      <div class="out-field">
+                        <label>시드 <small class="tiny">비우면 랜덤</small></label>
+                        <input type="text" id="outAutoSeed" placeholder="랜덤">
+                      </div>
+                    </div>
+                    <div class="out-grid-4 mt-6">
+                      <div class="out-field">
+                        <label>샘플러</label>
+                        <select id="outAutoSampler"></select>
+                      </div>
+                      <div class="out-field">
+                        <label>노이즈 스케줄</label>
+                        <select id="outAutoSched"></select>
+                      </div>
+                      <div class="out-field">
+                        <label>CFG 리스케일</label>
+                        <input type="number" id="outAutoRescale" min="0" max="1" step="0.05" value="0">
+                      </div>
+                      <div class="out-field" style="justify-content:flex-end;">
+                        <label class="sw" style="height:26px;"><input type="checkbox" class="sw-inp" id="outAutoVariety"><span>Variety+</span></label>
+                      </div>
+                    </div>
+                    <div class="out-path-preview mt-6" id="outAutoPathPrev"></div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>프롬프트 · 다중 캐릭터</span>
+                      <div class="row" style="gap:5px;">
+                        <button type="button" class="btn btn-sm" id="btnOutAutoToMemo">메모로 저장</button>
+                        <button type="button" class="btn btn-sm" id="btnOutAutoToQueue">+ 대기열에 추가</button>
+                      </div>
+                    </div>
+                    <div class="out-field">
+                      <label>베이스 프롬프트 (화풍 · 배경 · 공통 태그)</label>
+                      <textarea id="outAutoBase" rows="3" placeholder="예: year 2025, best quality, amazing quality, very aesthetic, classroom..."></textarea>
+                    </div>
+                    <div class="out-field mt-6">
+                      <label>베이스 네거티브 (Undesired Content)</label>
+                      <textarea id="outAutoNeg" rows="2" placeholder="비우면 NovelAI 기본 네거티브가 들어가요"></textarea>
+                    </div>
+                    <div class="row-between mt-8">
+                      <span style="font-weight:600;font-size:12px;">캐릭터 프롬프트 (위치 X/Y · <code>;;</code> 자동 분리 지원)</span>
+                      <button type="button" class="btn btn-sm" id="btnOutAutoAddChar">+ 캐릭터 추가</button>
+                    </div>
+                    <div class="out-char-list mt-6" id="outAutoCharList"></div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>레퍼런스 이미지 <small class="tiny" style="font-weight:400;">캐릭터 · 화풍 · 의상 고정 (장당 ~5 Anlas · 무료 배터리 0%여도 멈추지 않음)</small></span>
+                      <div class="row" style="gap:5px;">
+                        <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutAutoClearRef">비우기</button>
+                        <button type="button" class="btn btn-sm" id="btnOutAutoAddRef">+ 레퍼런스 추가</button>
+                      </div>
+                    </div>
+                    <div class="nai-ref-list" id="outAutoRefList"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- [2] 조합 생성기 (오토세이버 Design A + 2인 짝 source#/target#/mutual#) -->
+              <div class="out-pane" data-out-pane="combo">
+                <div class="out-combo-split">
+                  <div class="out-combo-left">
+                    <div class="out-card out-combo-pick-card">
+                      <div class="out-pickers" id="outComboPickers"></div>
+                    </div>
+                    <div class="out-card out-combo-grid-card">
+                      <div class="out-card-h">
+                        <span id="outComboResultTitle">만들어질 그림</span>
+                        <span class="tiny">카드를 클릭하면 해당 조합만 제외/포함할 수 있어요</span>
+                      </div>
+                      <div class="out-combo-cards-wrap">
+                        <div class="out-combo-cards" id="outComboCards"></div>
+                      </div>
+                      <div class="out-combo-foot">
+                        <div class="row" style="gap:6px;flex-wrap:wrap;">
+                          <span class="tiny" style="font-weight:600;">저장 이름 규칙</span>
+                          <select id="outComboNamePreset" style="width:186px;"></select>
+                          <div class="row hidden" id="outComboCustomWrap" style="gap:4px;flex-wrap:wrap;">
+                            <input type="text" id="outComboTemplate" placeholder="예: {캐릭터}_{배경} {표정}" style="width:186px;">
+                            <button type="button" class="btn btn-sm" data-combo-tok="캐릭터">+캐릭터</button>
+                            <button type="button" class="btn btn-sm" data-combo-tok="배경">+배경</button>
+                            <button type="button" class="btn btn-sm" data-combo-tok="표정">+표정</button>
+                          </div>
+                        </div>
+                        <div class="row" style="gap:6px;margin-left:auto;flex-wrap:wrap;">
+                          <span class="out-tag-pill warn hidden" id="outComboDupWarn"></span>
+                          <span class="muted" id="outComboSummary">0개</span>
+                          <button type="button" class="btn btn-sm" id="btnOutComboExport">JSON 내보내기</button>
+                          <button type="button" class="btn btn-sm" id="btnOutComboNewQueue" data-tip="기존 등록된 대기열은 그대로 두고 새 대기열 슬롯으로 추가 등록해요">+ 새 대기열로 등록</button>
+                          <button type="button" class="btn btn-sm" id="btnOutComboReplace">현재 대기열 바꾸기</button>
+                          <button type="button" class="btn btn-primary btn-sm" id="btnOutComboAppend">현재 대기열에 넣기</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <aside class="out-combo-insp" id="outComboInsp"></aside>
+                </div>
+              </div>
+
+              <!-- [3] 대기열 (queueSchemaVersion=3 호환 · 복수 대기열 등록 & 연속/교차 병렬 실행) -->
+              <div class="out-pane" data-out-pane="queue">
+                <!-- 복수 대기열 등록 · 관리 덱 -->
+                <div class="out-qdeck" id="outQDeck">
+                  <div class="out-qdeck-bar">
+                    <label class="row" style="gap:5px;cursor:pointer;user-select:none;" data-tip="등록된 모든 대기열의 실행 체크를 한 번에 켜거나 꺼요">
+                      <input type="checkbox" class="out-q-chk" id="outQDeckAllChk" checked>
+                      <span class="out-qdeck-ttl">등록된 대기열</span>
+                    </label>
+                    <span class="out-qdeck-sum" id="outQDeckSummary">1개 등록</span>
+                    <select id="outQQuickSelect" class="hidden" style="width:240px;" title="편집할 대기열 빠른 전환"></select>
+                    <div class="row" id="outQMultiOrderWrap" style="gap:4px;">
+                      <span class="tiny">다중 실행</span>
+                      <select id="outQMultiOrder" style="width:128px;">
+                        <option value="sequential">순서대로 끝내기</option>
+                        <option value="round_robin">대기열 돌아가며</option>
+                      </select>
+                    </div>
+                    <div class="row" style="margin-left:auto;gap:5px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-sm" id="btnOutQRegFiles" data-tip="JSON 파일을 여러 개 한꺼번에 선택해 각각 별도 대기열로 등록해요 (파일이나 폴더를 창에 끌어다 놓아도 돼요)">+ 대기열 등록 (JSON)</button>
+                      <button type="button" class="btn btn-sm" id="btnOutQNewSlot" data-tip="새 빈 대기열을 하나 더 추가해요">+ 빈 대기열</button>
+                      <button type="button" class="btn btn-sm" id="btnOutQScanAll" data-tip="저장 폴더를 스캔해 체크된 모든 대기열의 진행도를 순서대로 차감 반영해요">전체 폴더 스캔</button>
+                      <div class="mac-menu-wrap">
+                        <button type="button" class="btn btn-sm btn-icon" data-menu data-tip="더 보기">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                        </button>
+                        <div class="mac-popover-menu down right">
+                          <button type="button" class="menu-item danger" id="btnOutQClearQueues">대기열 목록 초기화…</button>
+                        </div>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btnOutQDeckToggle" data-tip="등록된 대기열 목록 접기 / 펼치기">접기</button>
+                    </div>
+                  </div>
+                  <div class="out-qdeck-list" id="outQDeckList"></div>
+                </div>
+
+                <div class="out-queue-top">
+                  <span class="out-q-cur-badge" id="outQCurNameBadge" title="아래에서 항목과 옵션을 편집 중인 대기열">대기열 1</span>
+                  <span class="bar-sep"></span>
+                  <label class="sw"><input type="checkbox" class="sw-inp" id="outQUseGlobal"><span>공통 Base 사용</span></label>
+                  <span class="bar-sep"></span>
+                  <div class="row" style="gap:4px;">
+                    <span class="tiny">뽑는 방식</span>
+                    <select id="outQRunOrder" style="width:136px;">
+                      <option value="each">한 항목씩 다 뽑기</option>
+                      <option value="turns">돌아가며 조금씩</option>
+                    </select>
+                    <select id="outQTurnSize" style="width:72px;">
+                      <option value="1">1장씩</option>
+                      <option value="3">3장씩</option>
+                      <option value="5" selected>5장씩</option>
+                      <option value="10">10장씩</option>
+                      <option value="20">20장씩</option>
+                    </select>
+                  </div>
+                  <div class="row" style="gap:4px;">
+                    <span class="tiny">정렬·묶기</span>
+                    <select id="outQSort" style="width:128px;">
+                      <option value="">직접 순서</option>
+                      <option value="asc">캐릭터 가나다순</option>
+                      <option value="desc">캐릭터 역순</option>
+                      <option value="group_char">캐릭터별 묶기</option>
+                      <option value="group_bg">배경별 묶기</option>
+                    </select>
+                  </div>
+                  <label class="sw"><input type="checkbox" class="sw-inp" id="outQLoop"><span>반복</span></label>
+
+                  <div class="row" style="margin-left:auto;gap:5px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-bad btn-sm hidden" id="btnOutQDelSel">선택 삭제</button>
+                    <button type="button" class="btn btn-sm" id="btnOutQScan" data-tip="현재 선택된 이 대기열만 저장 폴더를 스캔해 진행도를 갱신해요">폴더 스캔</button>
+                    <button type="button" class="btn btn-sm" id="btnOutQAdd">+ 항목 추가</button>
+                    <button type="button" class="btn btn-sm hidden" id="btnOutQRestart">처음부터</button>
+                    <div class="mac-menu-wrap">
+                      <button type="button" class="btn btn-sm btn-icon" data-menu data-tip="장수 변경 · 합치기 · 내보내기 · 비우기">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                      </button>
+                      <div class="mac-popover-menu down right">
+                        <button type="button" class="menu-item" id="btnOutQBulk">일괄 장수 변경…</button>
+                        <button type="button" class="menu-item" id="btnOutQImport">다른 JSON 항목 합치기…</button>
+                        <button type="button" class="menu-item" id="btnOutQExport">JSON으로 내보내기…</button>
+                        <div class="menu-sep"></div>
+                        <button type="button" class="menu-item danger" id="btnOutQClear">항목 모두 비우기…</button>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnOutStartQueue">대기열 시작</button>
+                  </div>
+                </div>
+
+                <!-- 공통 Base 입력 영역 + 대기열 기본 생성값 -->
+                <div class="out-q-global" id="outQGlobalBox">
+                  <div class="out-grid-4">
+                    <div class="out-field">
+                      <label>기본 모델 (항목에 미지정 시)</label>
+                      <select id="outQDefModel"></select>
+                    </div>
+                    <div class="out-field">
+                      <label>기본 해상도</label>
+                      <select id="outQDefRes"></select>
+                    </div>
+                    <div class="out-field">
+                      <label>기본 스텝 / 가이던스</label>
+                      <div class="row" style="gap:4px;">
+                        <input type="number" id="outQDefSteps" min="1" max="50" value="28">
+                        <input type="number" id="outQDefGuidance" min="0" max="12" step="0.1" value="5.0">
+                      </div>
+                    </div>
+                    <div class="out-field">
+                      <label>기본 샘플러</label>
+                      <select id="outQDefSampler"></select>
+                    </div>
+                  </div>
+                  <div class="out-grid-2 mt-6 hidden" id="outQGlobalPrompts">
+                    <div class="out-field">
+                      <label>공통 Base 프롬프트 (비우면 각 항목의 Base 사용)</label>
+                      <textarea id="outQGlobalBase" rows="2" placeholder="모든 대기열 항목에 공통 적용할 베이스 프롬프트"></textarea>
+                    </div>
+                    <div class="out-field">
+                      <label>공통 Base 네거티브 (비우면 각 항목의 네거티브 사용)</label>
+                      <textarea id="outQGlobalNeg" rows="2" placeholder="모든 대기열 항목에 공통 적용할 베이스 네거티브"></textarea>
+                    </div>
+                  </div>
+                  <div class="out-ref-subbox mt-6" id="outQRefBox">
+                    <div class="nai-ref-bar">
+                      <div class="row" style="gap:8px;flex-wrap:wrap;">
+                        <span style="font-size:11.5px;font-weight:600;color:var(--text2);">대기열 공통 레퍼런스 이미지</span>
+                        <label class="sw"><input type="checkbox" class="sw-inp" id="outQUseAutoRef"><span>바로 생성 레퍼런스 공유</span></label>
+                      </div>
+                      <div class="row" style="gap:5px;">
+                        <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutQClearRef">비우기</button>
+                        <button type="button" class="btn btn-sm" id="btnOutQAddRef">+ 레퍼런스 추가</button>
+                      </div>
+                    </div>
+                    <div class="nai-ref-list mt-4" id="outQRefList"></div>
+                  </div>
+                </div>
+
+                <div class="out-queue-split">
+                  <div class="out-q-list-col">
+                    <div class="out-q-list" id="outQList"></div>
+                    <div class="out-q-foot" id="outQFootInfo">0개 항목</div>
+                  </div>
+                  <div class="out-q-detail" id="outQDetail"></div>
+                </div>
+              </div>
+
+              <!-- [4] 폴더 i2i -->
+              <div class="out-pane" data-out-pane="i2i">
+                <div class="out-scroll">
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>폴더 i2i (그림에 든 NAI 정보로 일괄 느낌 입히기)</span>
+                      <button type="button" class="btn btn-primary btn-sm" id="btnOutStartI2i">i2i 시작</button>
+                    </div>
+                    <div class="out-grid-2">
+                      <div class="out-field">
+                        <label>원본 그림 폴더</label>
+                        <div class="row" style="gap:5px;">
+                          <input type="text" id="outI2iFolder" readonly placeholder="폴더를 골라 주세요">
+                          <button type="button" class="btn btn-sm" id="btnOutI2iPick">폴더 고르기</button>
+                        </div>
+                      </div>
+                      <div class="out-field">
+                        <label>프롬프트 대기열 매칭 (.json 여러 개 복수 등록 가능)</label>
+                        <div class="row" style="gap:5px;">
+                          <input type="text" id="outI2iQueueNote" readonly value="안 씀 · 그림에 든 프롬프트 사용">
+                          <button type="button" class="btn btn-sm" id="btnOutI2iPickQueue" data-tip="대기열 JSON 파일을 여러 개 선택해 누적 등록할 수 있어요">+ 대기열 파일</button>
+                          <button type="button" class="btn btn-sm" id="btnOutI2iFromRegQueues" data-tip="대기열 탭에 등록해 둔 대기열들을 한 번에 가져와 매칭해요">등록 대기열 연동</button>
+                          <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutI2iClearQueue">비우기</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="out-grid-4 mt-6">
+                      <div class="out-field">
+                        <label>모델 · Effort</label>
+                        <select id="outI2iModel"></select>
+                      </div>
+                      <div class="out-field">
+                        <label>강도 (Strength)</label>
+                        <input type="number" id="outI2iStrength" min="0.01" max="0.99" step="0.05" value="0.4">
+                      </div>
+                      <div class="out-field">
+                        <label>노이즈 (Noise)</label>
+                        <input type="number" id="outI2iNoise" min="0" max="0.99" step="0.05" value="0">
+                      </div>
+                      <div class="out-field">
+                        <label>그림당 생성 장수</label>
+                        <input type="number" id="outI2iPer" min="1" max="20" value="1">
+                      </div>
+                    </div>
+
+                    <div class="out-grid-4 mt-6">
+                      <div class="out-field">
+                        <label>프롬프트 출처</label>
+                        <select id="outI2iPromptSrc">
+                          <option value="image">그림에 든 프롬프트</option>
+                          <option value="auto">바로 생성 탭 프롬프트</option>
+                        </select>
+                      </div>
+                      <div class="out-field">
+                        <label>스텝 · 가이던스 출처</label>
+                        <select id="outI2iSetSrc">
+                          <option value="image">그림에 든 값</option>
+                          <option value="custom">직접 지정</option>
+                        </select>
+                      </div>
+                      <div class="out-field">
+                        <label>시드</label>
+                        <select id="outI2iSeedSrc">
+                          <option value="new">새 랜덤 시드</option>
+                          <option value="image">그림 시드 고정 (첫 장)</option>
+                        </select>
+                      </div>
+                      <div class="out-field">
+                        <label>저장 이름 접미사</label>
+                        <input type="text" id="outI2iSuffix" value="_i2i" placeholder="비우면 접미사 없음">
+                      </div>
+                    </div>
+                    <div class="row-between mt-6" style="gap:10px;flex-wrap:wrap;">
+                      <div class="row hidden" id="outI2iCustomBox" style="gap:6px;">
+                        <span class="tiny" style="font-weight:600;">직접 지정 스텝 / 가이던스</span>
+                        <input type="number" id="outI2iSteps" min="1" max="50" value="28" style="width:74px;" title="스텝">
+                        <input type="number" id="outI2iGuidance" min="0" max="12" step="0.1" value="5.0" style="width:74px;" title="가이던스">
+                      </div>
+                      <label class="sw" style="margin-left:auto;"><input type="checkbox" class="sw-inp" id="outI2iSkip" checked><span>이미 한 그림 건너뛰기</span></label>
+                    </div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>베이스 · 부정 프롬프트 편집 <small class="tiny" id="outI2iModelMemLbl">(모델별로 따로 기억해요)</small></span>
+                    </div>
+                    <div class="out-grid-2">
+                      <div class="out-field">
+                        <div class="row-between">
+                          <label>베이스 프롬프트</label>
+                          <div class="seg" id="outI2iBaseMode">
+                            <button type="button" class="active" data-m="keep">그림 그대로</button>
+                            <button type="button" data-m="add">덧붙이기</button>
+                            <button type="button" data-m="replace">바꾸기</button>
+                          </div>
+                        </div>
+                        <textarea id="outI2iAddBase" rows="2" class="mt-4" placeholder="덧붙이거나 바꿀 베이스 태그"></textarea>
+                      </div>
+                      <div class="out-field">
+                        <div class="row-between">
+                          <label>부정 프롬프트</label>
+                          <div class="seg" id="outI2iNegMode">
+                            <button type="button" class="active" data-m="keep">그림 그대로</button>
+                            <button type="button" data-m="add">덧붙이기</button>
+                            <button type="button" data-m="replace">바꾸기</button>
+                          </div>
+                        </div>
+                        <textarea id="outI2iAddNeg" rows="2" class="mt-4" placeholder="덧붙이거나 바꿀 부정 태그"></textarea>
+                      </div>
+                    </div>
+                    <div class="out-field mt-6">
+                      <label>그림에서 뺄 태그 (쉼표로 구분 · 베이스와 부정 양쪽에서 제거)</label>
+                      <input type="text" id="outI2iRemoveTags" placeholder="예: very aesthetic, masterpiece, year 2024">
+                    </div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <div class="row" style="gap:8px;flex-wrap:wrap;">
+                        <span>레퍼런스 이미지 <small class="tiny" style="font-weight:400;">(폴더 i2i에 캐릭터·화풍 고정)</small></span>
+                        <label class="sw" style="font-weight:400;"><input type="checkbox" class="sw-inp" id="outI2iUseAutoRef"><span>바로 생성 레퍼런스 공유</span></label>
+                      </div>
+                      <div class="row" style="gap:5px;">
+                        <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutI2iClearRef">비우기</button>
+                        <button type="button" class="btn btn-sm" id="btnOutI2iAddRef">+ 레퍼런스 추가</button>
+                      </div>
+                    </div>
+                    <div class="nai-ref-list" id="outI2iRefList"></div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>폴더 그림 목록 <span class="muted" id="outI2iCountLbl"></span></span>
+                      <button type="button" class="btn btn-sm" id="btnOutI2iClearDone">한 그림 기록 지우기</button>
+                    </div>
+                    <div class="out-i2i-list" id="outI2iList"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- [5] 기록 재생성 -->
+              <div class="out-pane" data-out-pane="regen">
+                <div class="out-scroll">
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>셀렉 기록으로 시드 고정 재생성</span>
+                      <div class="row" style="gap:5px;">
+                        <button type="button" class="btn btn-sm" id="btnOutRegenLoad">목록 불러오기</button>
+                        <button type="button" class="btn btn-sm" id="btnOutRegenDry">요청 미리보기 (0 Anlas)</button>
+                        <button type="button" class="btn btn-sm" id="btnOutRegenTry3">3장만 시험</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="btnOutStartRegen">전부 시작</button>
+                      </div>
+                    </div>
+                    <div class="out-grid-2">
+                      <div class="out-field">
+                        <label>셀렉 라벨 선택</label>
+                        <div class="out-chips" id="outRegenLabels">
+                          <button type="button" class="out-chip selected" data-rg-lbl="pick">채택</button>
+                          <button type="button" class="out-chip" data-rg-lbl="hold">B컷</button>
+                          <button type="button" class="out-chip" data-rg-lbl="reject">탈락</button>
+                          <button type="button" class="out-chip" data-rg-lbl="none">미분류</button>
+                        </div>
+                      </div>
+                      <div class="out-field">
+                        <label>저장 폴더 구조 (같은 이름이면 덮어쓰지 않고 <code>[2]</code>)</label>
+                        <div class="row" style="gap:6px;flex-wrap:wrap;">
+                          <select id="outRegenLayout" style="flex:1;min-width:160px;">
+                            <option value="cull">저장폴더/_셀렉/라벨/캐릭터</option>
+                            <option value="char">저장폴더/캐릭터/라벨</option>
+                            <option value="flat">저장폴더 바로 아래</option>
+                            <option value="original">원본 파일과 같은 폴더</option>
+                          </select>
+                          <label class="sw"><input type="checkbox" class="sw-inp" id="outRegenVariety"><span>Variety+</span></label>
+                          <label class="sw"><input type="checkbox" class="sw-inp" id="outRegenSkip" checked><span>완료 건너뛰기</span></label>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="out-field mt-6">
+                      <label>별도 저장 폴더 <small class="tiny">(비우면 기본 저장 폴더 사용)</small></label>
+                      <div class="row" style="gap:5px;">
+                        <input type="text" id="outRegenFolder" readonly placeholder="기본 저장 폴더 사용">
+                        <button type="button" class="btn btn-sm" id="btnOutRegenPickDir">폴더 고르기</button>
+                        <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutRegenClearDir">기본값</button>
+                      </div>
+                    </div>
+                    <div class="out-field mt-6">
+                      <label>캐릭터 필터 <small class="tiny">(안 고르면 전체 캐릭터)</small></label>
+                      <div class="out-chips" id="outRegenCharChips"><span class="tiny">[목록 불러오기]를 누르면 현재 소스의 캐릭터 목록이 표시됩니다.</span></div>
+                    </div>
+                    <div class="out-field mt-6 hidden" id="outRegenModelsWrap">
+                      <label>기록의 모델명(Source) 매핑</label>
+                      <div id="outRegenModelRows" class="mt-4" style="display:flex;flex-direction:column;gap:4px;"></div>
+                    </div>
+                    <div class="out-ref-subbox mt-6">
+                      <div class="nai-ref-bar">
+                        <div class="row" style="gap:8px;flex-wrap:wrap;">
+                          <span style="font-size:11.5px;font-weight:600;color:var(--text2);">레퍼런스 이미지 <small class="tiny" style="font-weight:400;">(시드 고정 재생성에 캐릭터·화풍 덧입히기)</small></span>
+                          <label class="sw"><input type="checkbox" class="sw-inp" id="outRegenUseAutoRef"><span>바로 생성 레퍼런스 공유</span></label>
+                        </div>
+                        <div class="row" style="gap:5px;">
+                          <button type="button" class="btn btn-ghost btn-sm hidden" id="btnOutRegenClearRef">비우기</button>
+                          <button type="button" class="btn btn-sm" id="btnOutRegenAddRef">+ 레퍼런스 추가</button>
+                        </div>
+                      </div>
+                      <div class="nai-ref-list mt-4" id="outRegenRefList"></div>
+                    </div>
+                    <pre class="out-dry-pre hidden" id="outRegenDryPre"></pre>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h">
+                      <span>재생성 대상 기록 <span class="muted" id="outRegenCountLbl"></span></span>
+                      <button type="button" class="btn btn-sm" id="btnOutRegenClearDone">완료 기록 지우기</button>
+                    </div>
+                    <div id="outRegenWarn" class="tiny" style="margin-bottom:6px;"></div>
+                    <div class="out-i2i-list" id="outRegenList"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- [6] 프롬프트 메모 -->
+              <div class="out-pane" data-out-pane="memo">
+                <div class="out-queue-top">
+                  <div class="mac-search">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>
+                    <input type="text" id="outMemoSearch" placeholder="메모 검색">
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnOutMemoNew">+ 새 메모</button>
+                  <button type="button" class="btn btn-sm" id="btnOutMemoFromAuto">바로 생성 값으로 새 메모</button>
+                  <div class="row" style="margin-left:auto;gap:5px;">
+                    <button type="button" class="btn btn-sm" id="btnOutMemoTrashToggle">최근 삭제됨 (<span id="outMemoTrashCnt">0</span>)</button>
+                    <button type="button" class="btn btn-sm" id="btnOutMemoImport">가져오기</button>
+                    <button type="button" class="btn btn-sm" id="btnOutMemoExport">내보내기</button>
+                  </div>
+                </div>
+                <div class="out-queue-split">
+                  <div class="out-q-list-col">
+                    <div class="out-q-list" id="outMemoList"></div>
+                  </div>
+                  <div class="out-q-detail" id="outMemoDetail"></div>
+                </div>
+              </div>
+
+              <!-- [7] 저장 · 생성 설정 -->
+              <div class="out-pane" data-out-pane="settings">
+                <div class="out-scroll">
+                  <div class="out-card">
+                    <div class="out-card-h"><span>저장 폴더 · 파일 형식 · 셀렉 연동</span></div>
+                    <div class="out-field">
+                      <label>기본 저장 폴더</label>
+                      <div class="row" style="gap:6px;">
+                        <input type="text" id="outSetSaveDir" placeholder="예: C:\Users\...\Downloads\NovelAI">
+                        <button type="button" class="btn btn-sm" id="btnOutPickSaveDir">폴더 선택…</button>
+                      </div>
+                    </div>
+                    <div class="out-grid-3 mt-6">
+                      <div class="out-field">
+                        <label>파일 형식 (NovelAI 메타·스텔스 알파 100% 보존)</label>
+                        <div class="seg" id="outSetFmtSeg">
+                          <button type="button" class="active" data-fmt="webp">무손실 WebP</button>
+                          <button type="button" data-fmt="png">PNG</button>
+                          <button type="button" data-fmt="auto">자동</button>
+                        </div>
+                      </div>
+                      <div class="out-field" style="justify-content:flex-end;">
+                        <label class="sw" style="height:26px;"><input type="checkbox" class="sw-inp" id="outSetByDate" checked><span>날짜별 폴더 (YYYY-MM-DD)</span></label>
+                      </div>
+                      <div class="out-field" style="justify-content:flex-end;">
+                        <label class="sw" style="height:26px;"><input type="checkbox" class="sw-inp" id="outSetByChar" checked><span>캐릭터별 폴더 (_ 앞부분)</span></label>
+                      </div>
+                    </div>
+                    <div class="set-row mt-6">
+                      <div>
+                        <div style="font-weight:500;">뽑히는 저장 폴더를 왼쪽 소스(셀렉 탭)에 실시간 자동 연동</div>
+                        <div class="tiny">새 이미지가 저장되는 즉시 왼쪽 사이드바와 셀렉 탭 목록에 자동으로 추가됩니다</div>
+                      </div>
+                      <input type="checkbox" class="sw-inp" id="outSetAutoSyncCull" checked>
+                    </div>
+                    <div class="out-path-preview mt-6" id="outSetPathPrev"></div>
+                  </div>
+
+                  <div class="out-card">
+                    <div class="out-card-h"><span>계정별 쉬는 시간 · 장시간 휴식 · 백업</span></div>
+                    <div class="out-grid-2">
+                      <div class="out-field">
+                        <label>생성 사이 쉬는 시간 (각 API 키마다 독립 적용 · 최소 3초)</label>
+                        <div class="row" style="gap:6px;">
+                          <input type="number" id="outSetGapMin" min="3" max="120" step="0.5" value="3" style="width:84px;">
+                          <span>~</span>
+                          <input type="number" id="outSetGapMax" min="3" max="120" step="0.5" value="10" style="width:84px;">
+                          <span class="tiny">초 사이 랜덤</span>
+                        </div>
+                      </div>
+                      <div class="out-field">
+                        <label>오래 돌리면 한 번씩 길게 쉬기</label>
+                        <div class="row" style="gap:6px;">
+                          <input type="checkbox" class="sw-inp" id="outSetRestOn" checked>
+                          <input type="number" id="outSetRestHours" min="0.5" max="24" step="0.5" value="2" style="width:74px;">
+                          <span class="tiny">시간마다</span>
+                          <input type="number" id="outSetRestMins" min="1" max="180" step="1" value="10" style="width:74px;">
+                          <span class="tiny">분 휴식</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="set-row mt-6">
+                      <div>
+                        <div style="font-weight:500;">NAI5 무료 배터리(0%) 소진 시 Anlas 차감 방지</div>
+                        <div class="tiny">표준 크기(≤1024²) · 28스텝 이하 V5 생성 중 무료 배터리가 바닥나면 Anlas를 쓰지 않고 해당 API 키 워커만 자동 일시중지합니다</div>
+                      </div>
+                      <input type="checkbox" class="sw-inp" id="outSetProtectAnlas">
+                    </div>
+                    <div class="set-row" style="gap:10px;flex-wrap:wrap;">
+                      <div>
+                        <div style="font-weight:500;">시작 · 완료 알림음 (띵 소리)</div>
+                        <div class="tiny">출력 시작 시 시작음, 전체 완료·중단 시 완료음을 재생합니다 (상단 스피커 버튼으로도 즉시 전환 가능)</div>
+                      </div>
+                      <div class="row" style="gap:8px;margin-left:auto;">
+                        <button type="button" class="btn btn-sm" id="btnOutTestSound">소리 들어보기</button>
+                        <input type="range" id="outSetVolume" min="0" max="100" step="5" value="60" style="width:86px;" title="알림음 크기">
+                        <span class="tiny" id="outSetVolVal" style="width:32px;text-align:right;font-variant-numeric:tabular-nums;">60%</span>
+                        <input type="checkbox" class="sw-inp" id="outSetSound" checked>
+                      </div>
+                    </div>
+                    <div class="set-row">
+                      <span>저장 폴더 안 <code>_백업</code> 폴더에 대기열·조합·메모 자동 백업</span>
+                      <input type="checkbox" class="sw-inp" id="outSetAutoBackup" checked>
+                    </div>
+                    <div class="row-between mt-6">
+                      <span class="muted">전체 백업 (대기열 · 조합 · 프롬프트 메모 · 설정 통합 파일)</span>
+                      <div class="row" style="gap:6px;">
+                        <button type="button" class="btn btn-sm" id="btnOutAllImport">전체 백업 가져오기…</button>
+                        <button type="button" class="btn btn-sm" id="btnOutAllExport">전체 백업 내보내기…</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- 우측 실시간 다중 API 병렬 모니터 & 최근 출력 피드 -->
+            <aside class="out-feed" id="outFeedDrawer">
+              <div class="out-feed-sec">
+                <div class="row-between">
+                  <span class="out-feed-ttl">API 워커</span>
+                  <div class="row" style="gap:8px;">
+                    <button type="button" class="linkbtn inline" id="btnOutFeedRefreshQuota" data-tip="등록된 모든 API 키의 NAI5 배터리 · 생성 가능 장수 · Anlas 새로고침">잔량 갱신</button>
+                    <button type="button" class="linkbtn inline" id="btnOutFeedManageKeys">키 추가·관리</button>
+                  </div>
+                </div>
+                <div class="out-live-card hidden mt-4" id="outLiveRunCard"></div>
+                <div class="out-v5-sum hidden mt-4" id="outWorkerQuotaSum"></div>
+                <div class="out-worker-list mt-4" id="outWorkerList"></div>
+              </div>
+              <div class="out-feed-sec" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                <div class="row-between">
+                  <span class="out-feed-ttl">방금 뽑힌 그림</span>
+                  <span class="tiny" id="outRecentCnt">0장</span>
+                </div>
+                <div class="out-recent-grid mt-6" id="outRecentGrid"></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 1: 셀렉 (Apple Photos 3-Pane Library) ================= -->
+      <section class="tab-view" id="tab-cull">
+        <div class="studio-split">
+          <div class="stage-col">
+            <div class="cull-subbar hidden" id="cullSubbar">
+              <div class="row" id="cullSubLeft" style="flex-shrink:0;">
+                <div class="seg" id="cullViewSeg">
+                  <button class="active" data-view="grid" data-tip="사진 그리드로 보기">그림</button>
+                  <button data-view="board" data-tip="캐릭터별 장면 × 표정 셀렉 현황표">셀렉 현황</button>
+                </div>
+                <span class="bar-sep"></span>
+                <div class="seg" id="cullStateSeg">
+                  <button class="active" data-st="all">전체</button>
+                  <button data-st="pick">채택</button>
+                  <button data-st="hold">B컷</button>
+                  <button data-st="reject">탈락</button>
+                  <button data-st="none">미분류</button>
+                </div>
+                <span class="muted" id="cullGroupInfo" style="white-space:nowrap;"></span>
+              </div>
+
+              <div class="row" id="cullSubRight" style="margin-left:auto;flex-shrink:0;">
+                <div class="mac-search" id="cullSearchWrap">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="m20 20-3.8-3.8"/></svg>
+                  <input type="text" id="cullSearch" placeholder="검색 (-제외어)">
+                  <button type="button" class="mac-search-clear" id="cullSearchClear" data-tip="검색 지우기">×</button>
+                </div>
+                <select id="cullSort" style="width:118px;height:26px;" data-tip="정렬 기준">
+                  <option value="group">같은 이름끼리</option>
+                  <option value="score">AI 점수순</option>
+                  <option value="name">이름순</option>
+                </select>
+                <button class="btn btn-sm" id="btnOpenCompare" data-tip="현재 묶음을 나란히 1:1 / 한눈에 비교 (C)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="16" x="3" y="4" rx="2.4"/><path d="M12 4v16"/></svg>
+                  <span>나란히 비교</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 그룹/세트 보조 컨텍스트 바 -->
+            <div class="cull-group-bar hidden" id="cullGroupBar">
+              <div class="row" id="cullGroupLeft" style="min-width:0;overflow:hidden;"></div>
+              <div class="row" id="cullGroupRight" style="flex-shrink:0;"></div>
+            </div>
+
+            <div class="cull-body">
+              <div class="cull-groups-rail hidden" id="cullGroupRail"></div>
+              <div class="cull-grid-wrap" id="cullGridWrap">
+                <div class="empty-drop" id="cullEmpty">
+                  <div class="empty-drop-inner">
+                    <div class="empty-ic-wrap">
+                      <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2.4"/></svg>
+                    </div>
+                    <h2>날것 이미지 폴더를 끌어다 놓으세요</h2>
+                    <p>클릭으로 포커스 후 Q(채택)·W(B컷)·E(탈락)로 바로 분류하거나, 내 안목 AI로 얼굴·눈매·일관성을 채점하세요.</p>
+                    <div class="acts">
+                      <button class="btn btn-primary" onclick="document.getElementById('btnAddFolder').click()">폴더 선택…</button>
+                      <button class="btn" onclick="document.getElementById('btnAddFiles').click()">파일 선택…</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="cull-board hidden" id="cullBoard"></div>
+                <div class="cull-grid hidden" id="cullGrid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 셀렉 우측 인스펙터 -->
+          <aside class="insp">
+            <div class="insp-scroll">
+              <div class="sec">
+                <div class="sec-h"><span>AI 안목 분석 설정</span></div>
+                <div class="sec-b">
+                  <div class="seg full" id="cullModeSeg" style="margin-bottom:8px;">
+                    <button class="active" data-mode="group" data-tip="같은 이름 후보끼리 묶어 순위 비교">후보 비교</button>
+                    <button data-mode="set" data-tip="캐릭터 세트 전체에서 작붕·이탈 솎아내기">세트 솎아내기</button>
+                  </div>
+
+                  <div class="sl-row">
+                    <div class="sl-head"><span>데포르메 기준</span></div>
+                    <select id="cullDeform">
+                      <option value="auto">캐릭터별 자동 매칭</option>
+                      <option value="m_mid">남 · 중년 (30대 중후반~)</option>
+                      <option value="m_young">남 · 청년 (20대~30대 초)</option>
+                      <option value="m_teen">남 · 청소년</option>
+                      <option value="m_boy">남 · 소년</option>
+                      <option value="f_mid">여 · 중년 (30대 중후반~)</option>
+                      <option value="f_young">여 · 청년 (20대~30대 초)</option>
+                      <option value="f_teen">여 · 청소년</option>
+                      <option value="f_girl">여 · 소녀</option>
+                    </select>
+                  </div>
+
+                  <div class="set-row" style="margin-top:2px;">
+                    <span>분석 후 얼굴 확대 보기</span>
+                    <input type="checkbox" class="sw-inp" id="cullFaceZoom" checked>
+                  </div>
+                  <div class="set-row">
+                    <span data-tip="SwinV2 애니 미학 모델을 함께 사용합니다">정밀 미학 평가</span>
+                    <input type="checkbox" class="sw-inp" id="cullUseAes">
+                  </div>
+                  <div class="row mt-6" style="gap:6px;">
+                    <button class="btn btn-primary" style="flex:1;height:28px;" id="btnCullRun">내 안목으로 분석</button>
+                    <button class="btn btn-bad hidden" style="flex:1;height:28px;" id="btnCullStop">분석 중지</button>
+                  </div>
+                </div>
+              </div>
+
+              <details class="sec hidden" id="cullCharSec">
+                <summary class="sec-h">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>캐릭터별 나이대</span>
+                  <span class="sec-tag" id="cullCharCount"></span>
+                </summary>
+                <div class="sec-b">
+                  <div class="char-age-list" id="cullCharBar"></div>
+                </div>
+              </details>
+
+              <div class="sec hidden" id="cullBulkSec">
+                <div class="sec-h"><span>일괄 분류</span></div>
+                <div class="sec-b">
+                  <div class="sl-row" id="cullCutRow">
+                    <div class="sl-head">
+                      <span>점수 커트라인</span>
+                      <span class="sl-val" id="setCutVal">55점</span>
+                    </div>
+                    <input type="range" id="setCutRange" min="20" max="90" step="1" value="55">
+                  </div>
+                  <button class="btn btn-sm" id="btnApplyCut" style="width:100%;margin-top:3px;">55점 미만 미분류 컷</button>
+                  <div class="row mt-6">
+                    <button class="btn btn-sm" style="flex:1" id="btnBulkApprove">현재 목록 채택</button>
+                    <button class="btn btn-bad btn-sm" style="flex:1" id="btnBulkReject">현재 목록 탈락</button>
+                  </div>
+                </div>
+              </div>
+
+              <details class="sec">
+                <summary class="sec-h">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>내 안목 프로필</span>
+                </summary>
+                <div class="sec-b">
+                  <div class="profile-pill" id="cullProfilePill" style="margin-bottom:8px;">
+                    <span class="dot off"></span><span>확인 중…</span>
+                  </div>
+                  <button class="btn btn-sm" style="width:100%" id="btnCullRebuild">업로드용 폴더로 재학습…</button>
+                </div>
+              </details>
+            </div>
+
+            <!-- 깔끔하게 정돈된 셀렉 푸터 (버튼 무덤 제거 -> NSMenu 팝오버 + 단일 메인 액션) -->
+            <div class="insp-foot">
+              <div class="row-between" id="cullSummary" style="font-size:12px;color:var(--text2);">
+                <span>폴더를 넣고 시작하세요</span>
+              </div>
+              <div class="row-between hidden" id="cullIncludeBcutRow" style="font-size:11.5px;color:var(--text2);">
+                <label class="set-row sw-line" style="width:100%;"><span>보정으로 넘길 때 B컷 포함</span><input type="checkbox" class="sw-inp" id="cullIncludeBcut"></label>
+              </div>
+
+              <div class="row hidden" id="cullPostBtns" style="gap:6px;">
+                <div class="mac-menu-wrap" id="cullMoreWrap">
+                  <button type="button" class="btn btn-sm" id="btnCullMoreMenu" style="width:100%;justify-content:space-between;padding:0 10px;">
+                    <span>파일 정리 · 재생성</span>
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M3 7.5L6 4.5L9 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                  <div class="mac-popover-menu" id="cullMorePopover">
+                    <button type="button" class="menu-item hidden" id="btnCullExportFolders">_셀렉 폴더로 나눠 저장…</button>
+                    <button type="button" class="menu-item hidden" id="btnCullMoveBcut" disabled>_B컷 폴더로 이동</button>
+                    <button type="button" class="menu-item danger" id="btnCullMoveBad" disabled>_탈락 폴더로 이동</button>
+                    <div class="menu-sep"></div>
+                    <button type="button" class="menu-item" id="btnCullExportTxt" disabled>재생성 목록 (.txt) 저장</button>
+                    <button type="button" class="menu-item hidden" id="btnCullToNaiMacro">NAI 일괄 재생성 매크로…</button>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm hidden" id="btnCullUndoMove">되돌리기</button>
+              </div>
+
+              <button class="btn btn-primary btn-lg" id="btnCullToRetouch" disabled>채택본 보정으로 넘기기 →</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= TAB 2: 찐빠보정 (Pixelmator Pro 스타일 플로팅 도구 독 + 스튜디오 캔버스) ================= -->
+      <section class="tab-view" id="tab-nai">
+        <div class="studio-split">
+          <div class="stage-col">
+            <div class="stage-subbar">
+              <div class="seg" id="fixModeSeg" style="flex-shrink:0;">
+                <button class="active" data-m="nai">부분수정</button>
+                <button data-m="deform">체형 · 얼굴</button>
+                <button data-m="liquify">픽셀 유동화</button>
+                <button data-m="shine">광택제거</button>
+                <button data-m="brush">브러쉬</button>
+              </div>
+              <div class="row" style="min-width:0;margin-left:auto;gap:6px;">
+                <strong id="naiFileName" style="font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">이미지 선택 없음</strong>
+                <span class="tiny" id="naiCounter" style="flex-shrink:0;"></span>
+                <button type="button" class="btn btn-sm hidden" id="btnNaiChkCur" style="flex-shrink:0;" data-tip="일괄 재생성 대상 체크/해제 (C · Shift+C 다음 장)">체크</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnStudioSave" style="flex-shrink:0;" disabled data-tip="부분수정 · 체형/얼굴 · 유동화 · 광택제거 · 브러쉬 편집 결과를 한 번에 원본 해상도로 저장 (Ctrl+S)">원본에 저장</button>
+              </div>
+            </div>
+
+            <div class="stage-canvas-wrap" id="naiStage">
+              <!-- Pixelmator Pro 스타일 플로팅 도구 팔레트 (파일명을 절대 찌그러뜨리지 않음!) -->
+              <div class="stage-tool-dock hidden" id="naiToolDock">
+                <div class="row" id="naiToolsRow">
+                  <div class="seg" id="naiBrushSeg">
+                    <button class="active" data-tool="paint" data-tip="마스크 칠하기">칠하기</button>
+                    <button data-tool="erase" data-tip="마스크 지우개 (우클릭)">지우개</button>
+                  </div>
+                  <span class="dock-sep"></span>
+                  <input type="range" class="compact" id="naiBrushSize" min="4" max="300" value="36" style="width:78px;" data-tip="붓 크기 ([ / ])">
+                  <span class="dock-sz" id="vNaiBrushSize">36px</span>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnNaiUndo" data-tip="마지막 획 취소 (Ctrl+Z)">취소</button>
+                  <button class="btn btn-sm btn-ghost" id="btnNaiClearMask" data-tip="마스크 전체 비우기">비우기</button>
+                </div>
+
+                <div class="row hidden" id="deformToolsRow">
+                  <div class="seg" id="dfPinSeg">
+                    <button class="active" data-p="none" data-tip="변형 결과 보기">변형 보기</button>
+                    <button data-p="head" data-tip="화면에서 초록 핀을 클릭·드래그해 머리 축소 중심을 직접 지정">머리 중심 핀</button>
+                    <button data-p="sh" data-tip="화면에서 파랑(왼)·주황(오른) 핀을 끌어 어깨 위치를 직접 지정">어깨 핀</button>
+                  </div>
+                  <button class="btn btn-sm btn-ghost hidden" id="btnDfPinReset">핀 자동</button>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnDfReset" disabled data-tip="이 장의 체형·얼굴 슬라이더를 모두 0으로 되돌리기">변형 초기화</button>
+                </div>
+
+                <div class="row hidden" id="liqToolsRow">
+                  <div class="seg" id="liqToolSeg">
+                    <button class="active" data-t="push" data-tip="픽셀 밀기 (W)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.5 2.5" opacity=".45"/><path d="M8 16l8-8M16 8h-5.5M16 8v5.5"/></svg>밀기 <kbd>W</kbd>
+                    </button>
+                    <button data-t="pucker" data-tip="오목하게 축소 (S)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 5 5M9 5v4H5"/><path d="m20 4-5 5M15 5v4h4"/><path d="m4 20 5-5M9 19v-4H5"/><path d="m20 20-5-5M15 19v-4h4"/></svg>오목 <kbd>S</kbd>
+                    </button>
+                    <button data-t="bloat" data-tip="볼록하게 확대 (B)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 9 5-5M16 4h4v4"/><path d="M9 9 4 4M8 4H4v4"/><path d="m15 15 5 5M16 20h4v-4"/><path d="m9 15-5 5M8 20H4v-4"/></svg>볼록 <kbd>B</kbd>
+                    </button>
+                    <button data-t="fix" data-tip="배경·문틀 고정 보호 (F)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="10" x="5" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>고정 <kbd>F</kbd>
+                    </button>
+                    <button data-t="erase" data-tip="광택 지우개 (E)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>지우개 <kbd>E</kbd>
+                    </button>
+                    <button data-t="restore" data-tip="원본·고정 복원 (R)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>복원 <kbd>R</kbd>
+                    </button>
+                  </div>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnLiqUndo" disabled data-tip="실행취소 (Ctrl+Z)">취소</button>
+                  <button class="btn btn-sm btn-ghost" id="btnLiqReset" disabled>초기화</button>
+                </div>
+
+                <div class="row hidden" id="brushToolsRow">
+                  <div class="seg" id="brushToolSeg">
+                    <button class="active" data-t="paint" data-tip="브러쉬 (B)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/></svg>브러쉬 <kbd>B</kbd>
+                    </button>
+                    <button data-t="smudge" data-tip="문지르기 · 블렌딩 (S)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="9.5" r="6"/><circle cx="14.5" cy="14.5" r="6"/></svg>문지르기 <kbd>S</kbd>
+                    </button>
+                    <button data-t="shine" data-tip="광택 제거 브러쉬 — 선화는 보호하고 하이라이트만 지움 (G)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>광택제거 <kbd>G</kbd>
+                    </button>
+                    <button data-t="erase" data-tip="원본 복원 지우개 (E)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>복원 <kbd>E</kbd>
+                    </button>
+                    <button data-t="eyedropper" data-tip="스포이드 (I / Alt+클릭)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>스포이드 <kbd>I</kbd>
+                    </button>
+                  </div>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnAutoNoseDock" data-tip="얼굴을 찾아 코 광택을 한 번에 자동 제거">코 광택 자동</button>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnBrUndo" disabled data-tip="실행취소 (Ctrl+Z)">취소</button>
+                  <button class="btn btn-sm btn-ghost" id="btnBrRedo" disabled data-tip="다시실행 (Ctrl+Shift+Z)">복구</button>
+                  <button class="btn btn-sm btn-ghost" id="btnBrReset" disabled>초기화</button>
+                </div>
+              </div>
+
+              <div class="empty-drop" id="naiEmpty">
+                <div class="empty-drop-inner">
+                  <div class="empty-ic-wrap">
+                    <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4M22 5h-4M4 17v2M5 18H3"/></svg>
+                  </div>
+                  <h2>NAI 부분 수정 · 유동화 · 브러쉬</h2>
+                  <p>어색한 부위를 칠해 NAI로 다시 그리거나, 픽셀 유동화·브러쉬로 턱선·눈·광택을 직접 다듬으세요.</p>
+                  <div class="acts">
+                    <button class="btn btn-primary" onclick="document.getElementById('btnAddFolder').click()">폴더 선택…</button>
+                    <button class="btn" onclick="document.getElementById('btnAddFiles').click()">파일 선택…</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="compare-box hidden" id="naiCanvasBox">
+                <span class="split-pill before hidden" id="naiPillBefore">원본</span>
+                <span class="split-pill after hidden" id="naiPillAfter">생성 결과</span>
+                <div class="compare-inner" id="naiInner">
+                  <img id="naiBaseImg" alt="">
+                  <div class="cmp-before-clip hidden" id="naiAfterClip"><img id="naiAfterImg" alt=""></div>
+                  <div class="cmp-divider hidden" id="naiDivider"></div>
+                  <canvas class="nai-mask-canvas" id="naiMaskCanvas"></canvas>
+                </div>
+              </div>
+
+              <div class="compare-box hidden" id="deformCanvasBox">
+                <div class="compare-inner" id="deformInner">
+                  <img id="deformBaseImg" alt="">
+                  <img class="liq-prev-img hidden" id="deformImg" alt="">
+                  <div class="pin-layer" id="deformPinLayer"></div>
+                </div>
+              </div>
+
+              <div class="compare-box hidden" id="liqCanvasBox">
+                <div class="compare-inner" id="liqInner">
+                  <canvas class="liq-canvas" id="liqCanvas"></canvas>
+                  <img class="liq-prev-img hidden" id="liqPrevImg" alt="">
+                </div>
+                <div class="liq-cursor" id="liqCursor"></div>
+              </div>
+
+              <div class="compare-box hidden" id="brushCanvasBox">
+                <div class="compare-inner" id="brushInner">
+                  <canvas class="liq-canvas" id="brushCanvas"></canvas>
+                  <canvas class="brush-stroke-canvas" id="brushStrokeCanvas"></canvas>
+                </div>
+              </div>
+
+              <div class="stage-spinner" id="naiSpin"><span class="spin-dot"></span><span id="naiSpinTxt">NAI 생성 중…</span></div>
+
+              <div class="zoom-bar hidden" id="naiZoomBar">
+                <button class="btn" id="naiZOut" data-tip="축소 (−)">−</button>
+                <span class="muted" id="naiZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="naiZIn" data-tip="확대 (+)">+</button>
+                <button class="btn" id="naiZFit" data-tip="화면 맞춤 (0)">맞춤</button>
+                <button class="btn" id="naiZ1" data-tip="실제 크기 (1)">1:1</button>
+              </div>
+              <div class="zoom-bar hidden" id="deformZoomBar">
+                <button class="btn" id="dfZOut">−</button>
+                <span class="muted" id="dfZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="dfZIn">+</button>
+                <button class="btn" id="dfZFit">맞춤</button>
+                <button class="btn" id="dfZ1">1:1</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">Space 이동 · \ 원본 비교 · 슬라이더 더블클릭 0%</span>
+              </div>
+              <div class="zoom-bar hidden" id="liqZoomBar">
+                <button class="btn" id="liqZOut">−</button>
+                <span class="muted" id="liqZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="liqZIn">+</button>
+                <button class="btn" id="liqZFit">맞춤</button>
+                <button class="btn" id="liqZ1">1:1</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">Space 이동 · \ 원본</span>
+              </div>
+              <div class="zoom-bar hidden" id="brushZoomBar">
+                <button class="btn" id="brZOut">−</button>
+                <span class="muted" id="brZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="brZIn">+</button>
+                <button class="btn" id="brZFit">맞춤</button>
+                <button class="btn" id="brZ1">1:1</button>
+                <button class="btn" id="brRotReset" data-tip="캔버스 회전 초기화 (R+드래그 회전 · Shift 15° 스냅)">0°</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">R 회전 · Alt 스포이드 · \ 원본</span>
+              </div>
+            </div>
+
+            <div class="filmstrip" id="naiStrip"></div>
+          </div>
+
+          <aside class="insp">
+            <div class="insp-scroll" id="naiInspBody">
+              <!-- 생성 결과가 나오면 스크롤할 필요 없이 인스펙터 최상단에 즉시 표시! -->
+              <div class="sec hidden" id="naiResultSec" style="box-shadow:0 0 0 1.5px var(--accent), var(--shadow-card);">
+                <div class="sec-h">
+                  <span style="color:var(--accent);">생성 후보 비교</span>
+                  <span class="sec-tag" id="naiResInfo"></span>
+                </div>
+                <div class="sec-b">
+                  <div class="cand-bar" id="naiCandBar"></div>
+                  <div class="row mt-8" style="gap:5px;flex-wrap:wrap;">
+                    <button class="btn btn-primary" style="flex:1.2" id="btnNaiMergeStudio" data-tip="이 후보를 편집 캔버스에 합쳐서 픽셀 유동화 · 광택제거 · 브러쉬를 이어서 작업합니다">편집에 합치기</button>
+                    <button class="btn btn-sm" style="flex:1" id="btnNaiApply" data-tip="이 후보를 원본 파일에 즉시 저장">원본 바로 저장</button>
+                    <button class="btn btn-sm" id="btnNaiSaveNew" data-tip="원본은 유지하고 새 PNG 파일로 저장">새 파일</button>
+                    <button class="btn btn-sm btn-ghost" id="btnNaiDiscard">버리기</button>
+                  </div>
+                </div>
+              </div>
+
+              <details class="sec" id="naiKeySec">
+                <summary class="sec-h">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>NAI API 연결</span>
+                  <span class="sec-tag" id="naiKeyStatus">미설정</span>
+                </summary>
+                <div class="sec-b">
+                  <input type="password" id="naiKeyInput" placeholder="Persistent API Token">
+                  <div class="row mt-6">
+                    <button class="btn btn-primary btn-sm" style="flex:1" id="btnNaiSaveKey">저장 · 연결 확인</button>
+                    <button class="btn btn-sm" id="btnNaiTestKey">잔액 조회</button>
+                  </div>
+                  <div class="tiny mt-6" id="naiKeyMsg"></div>
+                </div>
+              </details>
+
+              <div class="sec">
+                <div class="sec-h">
+                  <span>베이스 프롬프트</span>
+                  <label class="sw" style="font-size:11px;margin-left:auto;margin-right:6px;" data-tip="켜 두면 장을 넘겨도 베이스 프롬프트·UC·모델이 유지됩니다"><input type="checkbox" id="naiLockBase"> 고정</label>
+                  <button class="linkbtn inline" id="btnNaiReadMeta">원본 태그</button>
+                </div>
+                <div class="sec-b">
+                  <div class="nai-preset-wrap">
+                    <div class="row-between">
+                      <span class="tiny" id="naiPresetStatus">프리셋 세트</span>
+                      <button type="button" class="linkbtn inline" id="btnNaiSavePreset">+ 프리셋 저장</button>
+                    </div>
+                    <div class="nai-preset-chips" id="naiPresetChips"></div>
+                  </div>
+                  <div class="sl-row" style="margin-bottom:5px;">
+                    <div class="sl-head"><span>모델</span></div>
+                    <select id="naiModel"></select>
+                  </div>
+                  <textarea id="naiPrompt" rows="3" placeholder="화풍 · 배경 · 장면 태그"></textarea>
+                  <div class="tag-pills" id="naiQuickTags">
+                    <span class="tag-pill" data-tag="handsome face, sharp jawline">+ 얼굴</span>
+                    <span class="tag-pill" data-tag="beautiful detailed eyes, clear pupils">+ 눈</span>
+                    <span class="tag-pill" data-tag="correct anatomy, 5 fingers, neat hand">+ 손</span>
+                    <span class="tag-pill" data-tag="clean lineart, smooth skin, no artifacts">+ 선·피부</span>
+                    <span class="tag-pill" data-tag="natural mouth, closed mouth">+ 입</span>
+                  </div>
+                  <details class="mt-8">
+                    <summary class="muted">제외 태그 (UC)</summary>
+                    <textarea id="naiUc" rows="3" class="mt-6"></textarea>
+                  </details>
+                </div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-h">
+                  <span>캐릭터 프롬프트</span>
+                  <button class="linkbtn inline rt" id="btnNaiAddChar">+ 캐릭터</button>
+                </div>
+                <div class="sec-b">
+                  <div id="naiCharList" class="nai-char-list">
+                    <div class="tiny">원본 태그를 불러오면 캐릭터별로 자동 분리됩니다.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sec" id="naiRefSec">
+                <div class="sec-h">
+                  <span>레퍼런스 이미지</span>
+                  <button type="button" class="linkbtn inline" id="btnNaiRefCur" style="margin-left:auto;margin-right:8px;" data-tip="지금 캔버스에 열려 있는 그림을 레퍼런스로 추가">+ 현재 그림</button>
+                  <button type="button" class="linkbtn inline" id="btnNaiRefAdd">+ 파일</button>
+                </div>
+                <div class="sec-b">
+                  <div id="naiRefList" class="nai-ref-list"></div>
+                </div>
+              </div>
+
+              <details class="sec">
+                <summary class="sec-h">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>생성 세부 옵션</span>
+                </summary>
+                <div class="sec-b">
+                  <div class="sl-row">
+                    <div class="sl-head"><span>수정 강도 (Strength)</span><span class="sl-val" id="vNaiStr">0.65</span></div>
+                    <input type="range" id="naiStrength" min="0.01" max="1.0" step="0.01" value="0.65">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>프롬프트 반영도 (CFG)</span><span class="sl-val" id="vNaiScale">5.0</span></div>
+                    <input type="range" id="naiScale" min="1.0" max="10.0" step="0.5" value="5.0">
+                  </div>
+                  <div class="row" style="gap:8px;margin:4px 0 8px;">
+                    <div style="flex:1">
+                      <div class="tiny" style="margin-bottom:3px;">스텝</div>
+                      <input type="number" id="naiSteps" value="28" min="10" max="50">
+                    </div>
+                    <div style="flex:1.4">
+                      <div class="tiny" style="margin-bottom:3px;">시드</div>
+                      <input type="text" id="naiSeed" placeholder="랜덤">
+                    </div>
+                  </div>
+                  <div class="set-row">
+                    <span data-tip="칠한 영역 주변만 1024px 이하로 잘라 보내 Opus 무료 범위로 고해상도 합성합니다">부위 크롭 합성 (Opus 무료)</span>
+                    <input type="checkbox" class="sw-inp" id="naiCropMode" checked>
+                  </div>
+                  <div class="sl-row mt-4">
+                    <div class="sl-head"><span>새로 뽑기 비율</span></div>
+                    <select id="naiGenSize">
+                      <option value="same">현재 그림 비율 (Opus 무료)</option>
+                      <option value="832x1216">세로 832×1216 (Opus 무료)</option>
+                      <option value="1216x832">가로 1216×832 (Opus 무료)</option>
+                      <option value="1024x1024">정사각 1024×1024 (Opus 무료)</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="insp-scroll hidden" id="deformInspBody">
+              <div class="sec">
+                <div class="sec-h">
+                  <span>체형 비율 (이 장만)</span>
+                  <span class="sec-tag on">단일 컷</span>
+                </div>
+                <div class="sec-b">
+                  <div class="sl-row">
+                    <div class="sl-head"><span>머리 작게</span><span class="sl-val" id="vDfHeadAmt">0%</span></div>
+                    <input type="range" id="dfHeadAmt" min="0" max="0.15" step="0.005" value="0">
+                  </div>
+                  <div id="dfHeadSub" class="hidden" style="padding:2px 0 6px 8px;border-left:2px solid var(--border);margin:2px 0 6px 2px;">
+                    <div class="sl-row">
+                      <div class="sl-head"><span>축소 범위</span><span class="sl-val" id="vDfHeadRange">180%</span></div>
+                      <input type="range" id="dfHeadRange" min="1.0" max="3.0" step="0.1" value="1.8">
+                    </div>
+                    <div class="sl-row">
+                      <div class="sl-head"><span>정수리 누르기</span><span class="sl-val" id="vDfHeadTop">5%</span></div>
+                      <input type="range" id="dfHeadTop" min="0" max="0.45" step="0.01" value="0.05">
+                    </div>
+                  </div>
+
+                  <div class="sl-row">
+                    <div class="sl-head"><span>어깨 넓히기</span><span class="sl-val" id="vDfWidenAmt">0%</span></div>
+                    <input type="range" id="dfWidenAmt" min="0" max="0.15" step="0.005" value="0">
+                  </div>
+                  <div id="dfWidenSub" class="hidden" style="padding:2px 0 6px 8px;border-left:2px solid var(--border);margin:2px 0 6px 2px;">
+                    <div class="set-row" style="padding:2px 0;">
+                      <span>좌 / 우 따로 조절</span>
+                      <input type="checkbox" class="sw-inp" id="dfWidenSplit">
+                    </div>
+                    <div id="dfWidenSplitBox" class="hidden">
+                      <div class="sl-row">
+                        <div class="sl-head"><span>왼쪽 어깨</span><span class="sl-val" id="vDfWidenL">0%</span></div>
+                        <input type="range" id="dfWidenL" min="0" max="0.15" step="0.005" value="0">
+                      </div>
+                      <div class="sl-row">
+                        <div class="sl-head"><span>오른쪽 어깨</span><span class="sl-val" id="vDfWidenR">0%</span></div>
+                        <input type="range" id="dfWidenR" min="0" max="0.15" step="0.005" value="0">
+                      </div>
+                    </div>
+                  </div>
+                  <div class="tiny hidden" id="dfWidenWarn" style="color:var(--warn,#FF9500);margin-bottom:4px;"></div>
+
+                  <div class="sl-row">
+                    <div class="sl-head"><span>목 굵게</span><span class="sl-val" id="vDfNeckAmt">0%</span></div>
+                    <input type="range" id="dfNeckAmt" min="0" max="0.35" step="0.01" value="0">
+                  </div>
+                </div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-h"><span>얼굴형 다듬기</span></div>
+                <div class="sec-b">
+                  <div class="sl-row">
+                    <div class="sl-head"><span>얼굴 너비</span><span class="sl-val" id="vDfFaceW">0%</span></div>
+                    <input type="range" id="dfFaceW" min="-0.15" max="0.10" step="0.01" value="0">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>턱 너비 <span class="tiny">(−V라인 / +각진턱)</span></span><span class="sl-val" id="vDfFaceJaw">0%</span></div>
+                    <input type="range" id="dfFaceJaw" min="-0.15" max="0.20" step="0.01" value="0">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>미간 (두 눈 거리)</span><span class="sl-val" id="vDfFaceGap">0%</span></div>
+                    <input type="range" id="dfFaceGap" min="-0.15" max="0.15" step="0.01" value="0">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>눈 크기</span><span class="sl-val" id="vDfFaceEye">0%</span></div>
+                    <input type="range" id="dfFaceEye" min="-0.15" max="0.25" step="0.01" value="0">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>중안부 길이 <span class="tiny">(−짧게 / +길게)</span></span><span class="sl-val" id="vDfFaceMid">0%</span></div>
+                    <input type="range" id="dfFaceMid" min="-0.20" max="0.15" step="0.01" value="0">
+                  </div>
+                </div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-h"><span>빈 배경 메우기 · 배경 효과</span></div>
+                <div class="sec-b">
+                  <div class="sl-row">
+                    <div class="sl-head"><span>빈 배경 메우기 엔진</span></div>
+                    <select id="dfFillMode">
+                      <option value="lama">로컬 LaMa AI (무료 · 빠름)</option>
+                      <option value="nai">NAI API (고품질 인페인트)</option>
+                    </select>
+                  </div>
+                  <div id="dfNaiBgBox" class="hidden" style="margin-top:5px;">
+                    <button class="btn btn-sm" style="width:100%;" id="btnDfNaiBgPrev" disabled>NAI 빈 배경 메우기 미리보기</button>
+                  </div>
+                  <details class="mt-6">
+                    <summary class="muted" style="cursor:pointer;font-size:11.5px;">배경 흐림 · 인물 제거</summary>
+                    <div class="mt-6">
+                      <div class="sl-row">
+                        <div class="sl-head"><span>배경 흐림 (아웃포커싱)</span><span class="sl-val" id="vDfBgBlur">0%</span></div>
+                        <input type="range" id="dfBgBlur" min="0" max="1.0" step="0.02" value="0">
+                      </div>
+                      <div class="sl-row">
+                        <div class="sl-head"><span>배경 채도 낮추기</span><span class="sl-val" id="vDfBgDesat">0%</span></div>
+                        <input type="range" id="dfBgDesat" min="0" max="0.6" step="0.02" value="0">
+                      </div>
+                      <div class="set-row mt-4">
+                        <span>인물 제거 (배경으로 채움)</span>
+                        <input type="checkbox" class="sw-inp" id="dfErase">
+                      </div>
+                    </div>
+                  </details>
+                  <div class="tiny mt-6" id="dfStatusInfo">슬라이더를 움직이면 이 장에만 변형이 적용됩니다.</div>
+                  <button class="btn btn-sm mt-6" style="width:100%;" id="btnDfBake" disabled data-tip="현재 변형을 원본 해상도 + AI 배경 메우기로 캔버스에 합치고 다른 도구로 이어서 다듬습니다">캔버스에 반영 (계속 편집)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="insp-scroll hidden" id="liqInspBody">
+              <div class="sec">
+                <div class="sec-h"><span>유동화 · 광택 브러쉬</span></div>
+                <div class="sec-b">
+                  <div class="sl-row">
+                    <div class="sl-head"><span>브러쉬 크기</span><span class="sl-val" id="vLiqSize">8%</span></div>
+                    <input type="range" id="liqSize" min="1" max="100" step="0.5" value="8">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>압력</span><span class="sl-val" id="vLiqStr">45%</span></div>
+                    <input type="range" id="liqStr" min="0" max="1.0" step="0.01" value="0.45">
+                  </div>
+                  <div class="row-between mt-6">
+                    <span class="tiny" id="liqOpsInfo">드래그해서 턱선·어깨·머리카락을 다듬으세요.</span>
+                    <button class="linkbtn inline hidden" id="btnLiqClearFix">고정 해제</button>
+                  </div>
+                  <button class="btn btn-sm mt-6" style="width:100%;" id="btnLiqBake" disabled data-tip="현재 유동화 변형을 원본 해상도 캔버스에 바로 반영하고 계속 다듬습니다">캔버스에 반영 (계속 편집)</button>
+                </div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-h">
+                  <span>배경 왜곡 보호</span>
+                  <span class="sec-tag" id="liqBgTag">전체 변형</span>
+                </div>
+                <div class="sec-b">
+                  <div class="set-row">
+                    <span>캐릭터만 변형 (배경 유지)</span>
+                    <input type="checkbox" class="sw-inp" id="liqCharOnly">
+                  </div>
+                  <div id="liqFillBox" class="hidden" style="padding-top:4px;">
+                    <div class="sl-row">
+                      <div class="sl-head"><span>빈 배경 메우기 엔진</span></div>
+                      <select id="liqFillMode">
+                        <option value="lama">로컬 LaMa (무료 · 빠름)</option>
+                        <option value="nai">NAI API (고품질 인페인트)</option>
+                      </select>
+                    </div>
+                    <div class="sl-row hidden" id="liqNaiModelBox">
+                      <div class="sl-head"><span>NAI 모델</span></div>
+                      <select id="liqNaiModel"></select>
+                    </div>
+                    <div class="row mt-6">
+                      <button class="btn btn-sm" style="flex:1" id="btnLiqPreview" disabled>배경 보호 결과 미리보기</button>
+                      <button class="btn btn-ghost btn-sm hidden" id="btnLiqBackEdit">계속 다듬기</button>
+                    </div>
+                    <div class="tiny mt-6" id="liqPrevInfo">고정(F) 도구로 문틀·배경을 칠해 두거나 미리보기로 합성 결과를 확인하세요.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="insp-scroll hidden" id="brushInspBody">
+              <div class="sec hidden" id="brShineSec">
+                <div class="sec-h"><span>광택 제거 (코 · 볼 · 머리카락)</span></div>
+                <div class="sec-b">
+                  <button class="btn btn-sm" style="width:100%;margin-bottom:8px;" id="btnAutoNoseInsp">코 광택 자동 제거 (AI 감지)</button>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>자동 코 광택 강도</span><span class="sl-val" id="vShAutoAmt">100%</span></div>
+                    <input type="range" id="shAutoAmt" min="0.2" max="1" step="0.05" value="1">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>자동 감지 민감도</span><span class="sl-val" id="vShAutoSens">1.1</span></div>
+                    <input type="range" id="shAutoSens" min="0.5" max="1.6" step="0.05" value="1.1">
+                  </div>
+                  <div class="tiny mt-6">화면에서 광택 브러쉬(<kbd>G</kbd>)로 문지르면 어두운 선화는 보호하고 밝은 하이라이트만 주변 피부·머리카락 톤으로 부드럽게 녹여 지웁니다.</div>
+                </div>
+              </div>
+
+              <div class="sec" id="brColorSec">
+                <div class="sec-h"><span>색상 (전경 · 배경)</span></div>
+                <div class="sec-b">
+                  <div class="color-row" style="gap:6px;align-items:center;">
+                    <input type="color" id="brFgCol" value="#f5d0d8" data-tip="전경색">
+                    <input type="text" id="brFgHex" value="#f5d0d8" style="width:82px;font-family:var(--mono);">
+                    <button class="btn btn-sm" id="btnBrSwap" data-tip="전경/배경 색 교환 (X)">⇄ 교환</button>
+                    <input type="color" id="brBgCol" value="#ffffff" data-tip="배경색">
+                  </div>
+                  <div id="brRecent" class="row mt-6" style="gap:5px;flex-wrap:wrap;"></div>
+                </div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-h"><span>브러쉬 속성</span></div>
+                <div class="sec-b">
+                  <div class="sl-row" id="brBlendRow">
+                    <div class="sl-head"><span>블렌드 모드</span></div>
+                    <select id="brBlend">
+                      <option value="source-over">표준 (Normal)</option>
+                      <option value="multiply">곱하기 (Multiply)</option>
+                      <option value="screen">스크린 (Screen)</option>
+                      <option value="overlay">오버레이 (Overlay)</option>
+                      <option value="soft-light">소프트라이트 (Soft Light)</option>
+                      <option value="color">색상 (Color)</option>
+                      <option value="hue">색조 (Hue)</option>
+                      <option value="lighten">밝게 (Lighten)</option>
+                      <option value="darken">어둡게 (Darken)</option>
+                    </select>
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>크기</span><span class="sl-val" id="vBrSize">28px</span></div>
+                    <input type="range" id="brSize" min="1" max="300" step="1" value="28">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>경도 (Hardness)</span><span class="sl-val" id="vBrHard">50%</span></div>
+                    <input type="range" id="brHard" min="0" max="1" step="0.01" value="0.5">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>불투명도 (Opacity)</span><span class="sl-val" id="vBrOpacity">100%</span></div>
+                    <input type="range" id="brOpacity" min="0.01" max="1" step="0.01" value="1">
+                  </div>
+                  <div class="sl-row">
+                    <div class="sl-head"><span>흐름 (Flow)</span><span class="sl-val" id="vBrFlow">100%</span></div>
+                    <input type="range" id="brFlow" min="0.01" max="1" step="0.01" value="1">
+                  </div>
+                  <div class="set-row mt-4">
+                    <span>타블렛 필압 → 붓 크기</span>
+                    <input type="checkbox" class="sw-inp" id="brPressure" checked>
+                  </div>
+                  <div class="set-row mt-4">
+                    <span>타블렛 필압 → 농도</span>
+                    <input type="checkbox" class="sw-inp" id="brPressureOp">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="insp-foot">
+              <div id="naiFootBtns" style="display:flex;flex-direction:column;gap:7px;width:100%;">
+                <div class="row-between" style="gap:6px;">
+                  <div class="row" style="gap:4px;">
+                    <span class="tiny">연속</span>
+                    <input type="number" id="naiBatchCount" value="1" min="1" max="100" style="width:52px;height:24px;padding:2px 6px;text-align:center;" data-tip="연속 생성 장수 (1~100)">
+                    <span class="tiny">장</span>
+                    <button type="button" class="btn btn-sm" id="btnNaiInf" data-tip="중지할 때까지 연속 생성">무한</button>
+                  </div>
+                  <button type="button" class="btn btn-sm" id="btnOpenNaiMacro" data-tip="체크·셀렉한 여러 장을 한 번에 재생성">일괄 매크로…</button>
+                </div>
+
+                <div id="naiActionRow" style="display:flex;flex-direction:column;gap:6px;width:100%;">
+                  <div class="row" style="gap:6px;">
+                    <button class="btn" style="flex:1;height:27px;" id="btnNaiRemove" data-tip="칠한 부분을 로컬 AI(LaMa)로 무료 제거">AI 영역 제거</button>
+                    <button class="btn" style="flex:1;height:27px;" id="btnNaiFresh" data-tip="원본 없이 현재 프롬프트로 완전히 새로 생성 (T2I)">새로 뽑기</button>
+                  </div>
+                  <button class="btn btn-primary btn-lg" id="btnNaiRun" data-tip="칠한 영역을 인페인트(마스크 없으면 i2i)로 다시 그리기">생성형 채우기</button>
+                </div>
+
+                <button class="btn btn-bad btn-lg hidden" id="btnNaiStop">생성 중지</button>
+              </div>
+              <button class="btn btn-primary btn-lg hidden" id="btnDeformSave" disabled>원본에 적용 저장</button>
+              <button class="btn btn-primary btn-lg hidden" id="btnLiqSave" disabled>원본에 적용 저장</button>
+              <button class="btn btn-primary btn-lg hidden" id="btnBrushSave" disabled>원본에 적용 저장</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: 보정 (Apple Photos Edit 스타일 인스펙터) ================= -->
+      <section class="tab-view" id="tab-retouch">
+        <div class="studio-split">
+          <div class="stage-col">
+            <div class="stage-subbar">
+              <div class="row" style="min-width:0;">
+                <strong id="rtFileName" style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">이미지 선택 없음</strong>
+                <span class="tiny" id="rtCounter" style="flex-shrink:0;"></span>
+                <span class="tiny" id="rtStatusBadge" style="flex-shrink:0;"></span>
+              </div>
+              <div class="row" style="flex-shrink:0;">
+                <div class="seg" id="rtViewSeg">
+                  <button class="active" data-v="split">분할</button>
+                  <button data-v="side">나란히</button>
+                  <button data-v="after">보정본</button>
+                </div>
+                <button class="btn btn-sm" id="btnDiffToggle" data-tip="보정으로 달라진 영역 강조">바뀐 곳</button>
+                <button class="btn btn-sm" id="btnJumpNai" data-tip="이 장을 부분수정 · 픽셀 유동화 · 광택제거 · 브러쉬 통합 화면에서 열기">한장 편집</button>
+              </div>
+            </div>
+
+            <div class="stage-canvas-wrap" id="rtStage">
+              <div class="empty-drop" id="rtEmpty">
+                <div class="empty-drop-inner">
+                  <div class="empty-ic-wrap">
+                    <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><circle cx="12" cy="4" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="14" cy="20" r="2"/></svg>
+                  </div>
+                  <h2>보정할 이미지 폴더를 추가하세요</h2>
+                  <p>여러 폴더를 한 번에 불러오거나, 셀렉 탭에서 채택본만 넘겨 색감과 해상도를 일괄 보정합니다.</p>
+                  <div class="acts">
+                    <button class="btn btn-primary" onclick="document.getElementById('btnAddFolder').click()">폴더 선택…</button>
+                    <button class="btn" onclick="document.getElementById('btnAddFiles').click()">파일 선택…</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="compare-box hidden" id="rtViewSplit">
+                <span class="split-pill before" id="rtPillBefore">원본</span>
+                <span class="split-pill after" id="rtPillAfter">보정본</span>
+                <div class="compare-inner" id="rtInner">
+                  <img id="rtAfterImg" alt="">
+                  <div class="cmp-before-clip" id="rtBeforeClip"><img id="rtBeforeImg" alt=""></div>
+                  <div class="cmp-divider" id="rtDivider"></div>
+                  <div class="pin-layer hidden" id="rtPinLayer"></div>
+                </div>
+              </div>
+
+              <div class="side-by-side hidden" id="rtViewSide">
+                <div class="side-pane"><span class="pane-lbl">원본</span><img id="rtSideBefore" alt=""></div>
+                <div class="side-pane"><span class="pane-lbl">보정본</span><img id="rtSideAfter" alt=""></div>
+              </div>
+
+              <div class="stage-spinner" id="rtSpin"><span class="spin-dot"></span><span>계산 중…</span></div>
+
+              <div class="zoom-bar hidden" id="rtZoomBar">
+                <button class="btn" id="rtZOut">−</button>
+                <span class="muted" id="rtZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="rtZIn">+</button>
+                <button class="btn" id="rtZFit">맞춤</button>
+                <button class="btn" id="rtZ1">1:1</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">Space 이동 · \ 원본</span>
+              </div>
+            </div>
+
+            <div class="filmstrip" id="rtStrip"></div>
+          </div>
+
+          <aside class="insp" id="rtInsp">
+            <div class="insp-tabs">
+              <div class="seg full" id="rtInspTabs">
+                <button class="active" data-g="basic">프리셋 · 기본</button>
+                <button data-g="tone">색감 세부</button>
+                <button data-g="more">캐릭터 · 변형</button>
+              </div>
+            </div>
+
+            <div class="insp-scroll" id="rtInspScroll" data-g="basic">
+              <div class="folder-scope-bar hidden" id="rtFolderScopeBar">
+                <strong id="rtFolderScopeName">폴더 전용 설정</strong>
+                <button class="linkbtn inline" id="btnFolderScopeOff">공통으로 전환</button>
+              </div>
+
+              <!-- 그룹 1: 프리셋 + 핵심 AI 보정 -->
+              <div class="sec" data-group="basic">
+                <div class="sec-h">
+                  <span>색감 프리셋</span>
+                  <span class="sec-tag" id="rtPresetTag">블루 뉴트럴</span>
+                </div>
+                <div class="sec-b">
+                  <div class="preset-grid" id="presetGrid"></div>
+                  <div class="row-between">
+                    <button class="linkbtn inline" id="btnSavePreset">+ 현재 설정 저장</button>
+                    <div class="row">
+                      <button class="linkbtn inline hidden" id="btnFolderScopeOn">이 폴더만</button>
+                      <button class="linkbtn inline subtle" id="btnResetPreset">초기화</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sec" data-group="basic">
+                <div class="sec-h">
+                  <span>핵심 보정</span>
+                  <span class="sec-tag on" id="rtCoreFxTag"></span>
+                </div>
+                <div class="sec-b">
+                  <div class="set-row">
+                    <span>코 광택 지우기</span>
+                    <div class="row">
+                      <span class="tiny" id="rtNoseStatus"></span>
+                      <input type="checkbox" class="sw-inp" id="fxNose">
+                    </div>
+                  </div>
+                  <div id="fxNoseBox" class="hidden" style="padding:2px 0 6px 4px;">
+                    <div class="sl-row"><div class="sl-head"><span>세기</span><span class="sl-val" id="vNoseAmt">100%</span></div><input type="range" id="fxNoseAmt" min="0" max="1" step="0.01" value="1"></div>
+                    <div class="sl-row"><div class="sl-head"><span>민감도</span><span class="sl-val" id="vNoseSens">1.1</span></div><input type="range" id="fxNoseSens" min="0.5" max="1.8" step="0.05" value="1.1"></div>
+                  </div>
+
+                  <div class="set-row">
+                    <span>배경 흐림</span>
+                    <input type="checkbox" class="sw-inp" id="fxBg">
+                  </div>
+                  <div id="fxBgBox" class="hidden" style="padding-left:4px;">
+                    <div class="sl-row"><div class="sl-head"><span>흐림 강도</span><span class="sl-val" id="vBgBlur">30%</span></div><input type="range" id="fxBgBlur" min="0" max="1" step="0.01" value="0.3"></div>
+                    <div class="sl-row"><div class="sl-head"><span>배경 채도 빼기</span><span class="sl-val" id="vBgDesat">25%</span></div><input type="range" id="fxBgDesat" min="0" max="1" step="0.01" value="0.25"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 그룹 2: 색감·톤·빛 세부 조절 (라이트 / 컬러 / 효과 3단 분리 카드로 자동 생성!) -->
+              <div id="colorSlidersBox" data-group="tone"></div>
+
+              <!-- 그룹 3: 캐릭터 색 + 얼굴·몸 변형 (기본 펼침!) -->
+              <div class="sec" data-group="more">
+                <div class="sec-h">
+                  <span>캐릭터 색 (머리 · 눈)</span>
+                  <span class="sec-tag" id="rtWhoTag"></span>
+                </div>
+                <div class="sec-b">
+                  <div class="chip-row" id="charChips"></div>
+                  <div id="charEditor" class="hidden">
+                    <div class="row-between" style="margin-bottom:6px;">
+                      <label class="sw"><input type="checkbox" id="chHairOn"> 머리색</label>
+                      <select id="chHairMode" style="width:110px;padding:3px 22px 3px 8px;">
+                        <option value="all">머리 전체</option>
+                        <option value="pick">고른 색만</option>
+                      </select>
+                    </div>
+                    <div class="color-row">
+                      <input type="color" id="chHairCol" value="#673b30">
+                      <input type="text" id="chHairHex" value="#673b30" style="width:82px;font-family:var(--mono);">
+                      <select id="chHairBlend" style="flex:1;">
+                        <option value="shift">기본</option>
+                        <option value="color">Color</option>
+                        <option value="hue">Hue</option>
+                        <option value="multiply">곱하기</option>
+                        <option value="screen">스크린</option>
+                        <option value="overlay">오버레이</option>
+                        <option value="soft">소프트라이트</option>
+                      </select>
+                    </div>
+                    <div class="sl-row"><div class="sl-head"><span>머리 강도</span><span class="sl-val" id="vChHairStr">100%</span></div><input type="range" id="chHairStr" min="0" max="1" step="0.01" value="1"></div>
+
+                    <hr class="sep-line">
+
+                    <div class="row-between" style="margin-bottom:6px;">
+                      <label class="sw"><input type="checkbox" id="chEyeOn"> 눈 색</label>
+                      <select id="chEyeMode" style="width:110px;padding:3px 22px 3px 8px;">
+                        <option value="brush">직접 칠하기</option>
+                        <option value="auto">자동 인식</option>
+                      </select>
+                    </div>
+                    <div class="color-row">
+                      <input type="color" id="chEyeCol" value="#8fc4ca">
+                      <input type="text" id="chEyeHex" value="#8fc4ca" style="width:82px;font-family:var(--mono);">
+                      <select id="chEyeBlend" style="flex:1;">
+                        <option value="shift">기본</option>
+                        <option value="color">Color</option>
+                        <option value="hue">Hue</option>
+                        <option value="multiply">곱하기</option>
+                        <option value="screen">스크린</option>
+                        <option value="overlay">오버레이</option>
+                        <option value="soft">소프트라이트</option>
+                      </select>
+                    </div>
+                    <div class="sl-row"><div class="sl-head"><span>눈 강도</span><span class="sl-val" id="vChEyeStr">100%</span></div><input type="range" id="chEyeStr" min="0" max="1" step="0.01" value="1"></div>
+                    <div class="row mt-6" style="gap:5px;">
+                      <button class="btn btn-sm" style="flex:1" id="btnEyeBrush">눈 범위 칠하기</button>
+                      <button class="btn btn-ghost btn-sm hidden" id="btnEyeBrushReset">초기화</button>
+                    </div>
+                    <div id="eyeBrushBox" class="hidden" style="padding:7px 0 4px 2px;">
+                      <div class="row" style="gap:5px;margin-bottom:6px;">
+                        <div class="seg" id="eyeBrushToolSeg" style="flex:1;">
+                          <button type="button" class="active" data-t="paint" data-tip="칠하기 (B)">칠하기</button>
+                          <button type="button" data-t="erase" data-tip="지우개 (E / 우클릭)">지우개</button>
+                        </div>
+                        <button type="button" class="btn btn-sm" id="btnEyeBrushUndo" disabled data-tip="마지막 획 취소 (Ctrl+Z)">취소</button>
+                      </div>
+                      <div class="sl-row"><div class="sl-head"><span>붓 크기</span><span class="sl-val" id="vEyeBrushSize">0.8%</span></div><input type="range" id="eyeBrushSize" min="0.15" max="8" step="0.05" value="0.8"></div>
+                      <div class="row-between mt-4">
+                        <label class="sw" style="font-size:11.5px;"><input type="checkbox" id="eyeBrushShowMask" checked> 칠한 범위 표시</label>
+                      </div>
+                    </div>
+                    <div class="tiny mt-6" id="eyeBrushMsg"></div>
+                    <div class="row-between mt-6">
+                      <button class="btn btn-bad btn-sm" id="btnDelChar">캐릭터 삭제</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <details class="sec" id="secAdvBody" data-group="more" open>
+                <summary class="sec-h">
+                  <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>얼굴 · 체형 변형</span>
+                  <span class="sec-tag" id="rtAdvTag">꺼짐</span>
+                </summary>
+                <div class="sec-b">
+                  <label class="set-row sw-line">
+                    <span>머리 작게</span>
+                    <span class="row"><span class="sl-val" id="vHeadAmt">5%</span><input type="checkbox" class="sw-inp" id="fxHead"></span>
+                  </label>
+                  <input type="range" id="fxHeadAmt" min="0" max="0.15" step="0.01" value="0.05" style="margin-bottom:4px;">
+                  <div id="fxHeadBox" class="hidden" style="padding:0 0 8px 6px;">
+                    <div class="sl-row">
+                      <div class="sl-head"><span>축소 범위</span><span class="sl-val" id="vHeadRange">180%</span></div>
+                      <input type="range" id="fxHeadRange" min="1.0" max="3.0" step="0.1" value="1.8">
+                    </div>
+                    <div class="sl-row">
+                      <div class="sl-head"><span>정수리 누르기</span><span class="sl-val" id="vHeadTop">5%</span></div>
+                      <input type="range" id="fxHeadTop" min="0" max="0.45" step="0.01" value="0.05">
+                    </div>
+                    <div class="row mt-6">
+                      <button class="btn btn-sm" style="flex:1" id="btnHeadPin">머리 핀 지정</button>
+                      <button class="btn btn-ghost btn-sm hidden" id="btnHeadPinReset">자동</button>
+                    </div>
+                    <div class="tiny mt-6" id="headPinMsg"></div>
+                  </div>
+
+                  <label class="set-row sw-line">
+                    <span>어깨 넓히기</span>
+                    <span class="row"><span class="sl-val" id="vWidenAmt">7%</span><input type="checkbox" class="sw-inp" id="fxWiden"></span>
+                  </label>
+                  <input type="range" id="fxWidenAmt" min="0" max="0.15" step="0.01" value="0.07" style="margin-bottom:4px;">
+                  <div id="fxWidenBox" class="hidden" style="padding:0 0 8px 6px;">
+                    <div class="set-row" style="padding:3px 0;">
+                      <span>좌/우 따로 조절</span>
+                      <input type="checkbox" class="sw-inp" id="fxWidenSplit">
+                    </div>
+                    <div id="fxWidenSplitBox" class="hidden">
+                      <div class="sl-row">
+                        <div class="sl-head"><span>왼쪽 어깨</span><span class="sl-val" id="vWidenL">7%</span></div>
+                        <input type="range" id="fxWidenL" min="0" max="0.15" step="0.01" value="0.07">
+                      </div>
+                      <div class="sl-row">
+                        <div class="sl-head"><span>오른쪽 어깨</span><span class="sl-val" id="vWidenR">7%</span></div>
+                        <input type="range" id="fxWidenR" min="0" max="0.15" step="0.01" value="0.07">
+                      </div>
+                    </div>
+                    <div class="row mt-6">
+                      <button class="btn btn-sm" style="flex:1" id="btnShPin">어깨 핀 지정</button>
+                      <button class="btn btn-ghost btn-sm hidden" id="btnShPinReset">자동</button>
+                    </div>
+                    <div class="tiny mt-6" id="shPinMsg"></div>
+                  </div>
+
+                  <div class="sl-row" style="margin-bottom:4px;">
+                    <div class="sl-head"><span>빈 배경 메우기</span></div>
+                    <select id="fxBgFillMode">
+                      <option value="lama">로컬 LaMa (무료 · 빠름)</option>
+                      <option value="nai">NAI API (고품질 인페인트)</option>
+                    </select>
+                  </div>
+                  <div class="sl-row hidden" id="rtNaiModelBox" style="margin-bottom:6px;">
+                    <div class="sl-head"><span>NAI 모델</span></div>
+                    <select id="rtNaiModel"></select>
+                  </div>
+                  <button class="btn btn-sm hidden" style="width:100%;margin-bottom:8px;" id="btnRtNaiBgPreview">이 장 NAI 빈 배경 미리보기</button>
+
+                  <label class="set-row sw-line">
+                    <span>목 굵게</span>
+                    <span class="row"><span class="sl-val" id="vNeckAmt">20%</span><input type="checkbox" class="sw-inp" id="fxNeck"></span>
+                  </label>
+                  <input type="range" id="fxNeckAmt" min="0" max="0.35" step="0.01" value="0.2" style="margin-bottom:6px;">
+
+                  <label class="set-row sw-line"><span>얼굴형 다듬기</span><input type="checkbox" class="sw-inp" id="fxFaceShape"></label>
+                  <div id="fxFaceBox" class="hidden" style="padding-left:6px;">
+                    <div class="sl-row"><div class="sl-head"><span>얼굴 너비</span><span class="sl-val" id="vFw">0</span></div><input type="range" id="fxFw" min="-0.15" max="0.1" step="0.01" value="0"></div>
+                    <div class="sl-row"><div class="sl-head"><span>턱 너비</span><span class="sl-val" id="vFjaw">0</span></div><input type="range" id="fxFjaw" min="-0.15" max="0.2" step="0.01" value="0"></div>
+                    <div class="sl-row"><div class="sl-head"><span>눈 크기</span><span class="sl-val" id="vFeye">0</span></div><input type="range" id="fxFeye" min="-0.15" max="0.25" step="0.01" value="0"></div>
+                    <div class="sl-row"><div class="sl-head"><span>중안부</span><span class="sl-val" id="vFmid">0</span></div><input type="range" id="fxFmid" min="-0.2" max="0.15" step="0.01" value="0"></div>
+                  </div>
+
+                  <label class="set-row sw-line"><span>인물 제거 <span class="tiny">(빈자리는 배경으로 채움)</span></span><input type="checkbox" class="sw-inp" id="fxErase"></label>
+                  <hr class="sep-line">
+                  <button class="btn btn-sm" style="width:100%;margin-bottom:7px;" id="btnJumpErase">이 장 한장 편집 열기 (부분수정 · 체형 · 픽유 · 광택 · 브러쉬)</button>
+                  <label class="set-row sw-line"><span>이 장은 색감만 적용</span><input type="checkbox" class="sw-inp" id="perOffBody"></label>
+                </div>
+              </details>
+            </div>
+
+            <div class="insp-foot">
+              <div class="export-summary">
+                <div class="export-pills" id="exportPills"></div>
+                <button class="linkbtn inline" id="btnExportCfg">출력 설정…</button>
+              </div>
+              <button class="btn btn-primary btn-lg" id="btnStartBatch">일괄 처리하기</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= TAB 4: 자르기 (Apple Photos Crop 핸들 + 비율 프리셋) ================= -->
+      <section class="tab-view" id="tab-crop">
+        <div class="studio-split">
+          <div class="stage-col">
+            <div class="stage-subbar">
+              <div class="row" style="min-width:0;">
+                <strong id="cpFileName" style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">이미지 선택 없음</strong>
+                <span class="tiny" id="cpCounter" style="flex-shrink:0;"></span>
+                <span class="tiny" id="cpFaceInfo" style="flex-shrink:0;"></span>
+              </div>
+              <span class="tiny" style="flex-shrink:0;">프레임 끌기: 이동 · 모서리/휠: 크기 조절</span>
+            </div>
+            <div class="stage-canvas-wrap" id="cpStage">
+              <div class="empty-drop" id="cpEmpty">
+                <div class="empty-drop-inner">
+                  <div class="empty-ic-wrap">
+                    <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                  </div>
+                  <h2>얼굴 중앙 자르기</h2>
+                  <p>얼굴을 자동 인식해 원하는 규격 프레임의 중심에 맞춰 일괄 자릅니다.</p>
+                  <div class="acts">
+                    <button class="btn btn-primary" onclick="document.getElementById('btnAddFolder').click()">폴더 선택…</button>
+                    <button class="btn" onclick="document.getElementById('btnAddFiles').click()">파일 선택…</button>
+                  </div>
+                </div>
+              </div>
+              <div class="crop-box-wrap hidden" id="cpWrap">
+                <img id="cpImg" alt="">
+                <div class="crop-face-dot hidden" id="cpDot"></div>
+                <div class="crop-rect" id="cpRect">
+                  <span class="cp-handle nw" data-ch="nw"></span>
+                  <span class="cp-handle ne" data-ch="ne"></span>
+                  <span class="cp-handle sw" data-ch="sw"></span>
+                  <span class="cp-handle se" data-ch="se"></span>
+                </div>
+              </div>
+            </div>
+            <div class="filmstrip" id="cpStrip"></div>
+          </div>
+
+          <aside class="insp">
+            <div class="insp-scroll">
+              <div class="sec">
+                <div class="sec-h">
+                  <span>프레임 규격</span>
+                  <button type="button" class="linkbtn inline rt" id="btnCpSwapDim" data-tip="가로·세로 크기 맞바꾸기">⇄ 회전</button>
+                </div>
+                <div class="sec-b">
+                  <div class="crop-preset-chips" id="cpPresetChips">
+                    <button type="button" class="cp-chip" data-w="1216" data-h="658">크랙 배너 1216×658</button>
+                    <button type="button" class="cp-chip" data-w="1200" data-h="630">대표 1200×630</button>
+                    <button type="button" class="cp-chip" data-w="1024" data-h="1024">1:1 정사각</button>
+                    <button type="button" class="cp-chip" data-w="832" data-h="1216">세로 832×1216</button>
+                    <button type="button" class="cp-chip" data-w="1216" data-h="832">가로 1216×832</button>
+                  </div>
+                  <div class="row" style="gap:8px;margin-bottom:10px;">
+                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">가로 (px)</div><input type="number" id="cpFw" value="1216" min="64" max="8000"></div>
+                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">세로 (px)</div><input type="number" id="cpFh" value="658" min="64" max="8000"></div>
+                  </div>
+                  <div class="seg full" id="cpModeSeg" style="margin-bottom:8px;">
+                    <button data-m="native">원본 배율</button>
+                    <button class="active" data-m="face">얼굴 맞춤</button>
+                  </div>
+                  <div class="sl-row"><div class="sl-head"><span>얼굴 비중</span><span class="sl-val" id="vCpFrac">50%</span></div><input type="range" id="cpFrac" min="0.2" max="0.85" step="0.02" value="0.5"></div>
+                  <div class="sl-row"><div class="sl-head"><span>세로 중심 위치</span><span class="sl-val" id="vCpVpos">50%</span></div><input type="range" id="cpVpos" min="0.2" max="0.8" step="0.02" value="0.5"></div>
+                  <div class="row mt-8">
+                    <button class="btn btn-sm" style="flex:1" id="btnCpAutoOne">이 장 자동 맞춤</button>
+                    <button class="btn btn-ghost btn-sm" id="btnCpAutoAll">전체 초기화</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="insp-foot">
+              <div class="tiny" style="text-align:center;">원본 옆 폴더명_가로×세로 폴더에 저장됩니다</div>
+              <button class="btn btn-primary btn-lg" id="btnStartCrop">일괄 자르기</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= TAB 5: 검수 ================= -->
+      <section class="tab-view" id="tab-review">
+        <div class="rv-layout">
+          <div class="rv-list-col">
+            <div class="rv-list-head">
+              <div class="row-between">
+                <strong style="font-size:12.5px;">처리 결과</strong>
+                <span class="muted" id="rvCount">0장</span>
+              </div>
+              <div class="rv-prog-bar" data-tip="승인 진행률"><div class="rv-prog-fill" id="rvProgFill"></div></div>
+              <div class="seg full" id="rvFilterSeg">
+                <button class="active" data-f="all">전체</button>
+                <button data-f="warn">확인 필요</button>
+                <button data-f="todo">미승인</button>
+              </div>
+            </div>
+            <div class="rv-items" id="rvList"></div>
+          </div>
+
+          <div class="stage-col">
+            <div class="stage-subbar">
+              <div class="row" style="min-width:0;">
+                <strong id="rvFileName" style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">검수할 항목 없음</strong>
+                <span class="tiny" id="rvIdxLabel" style="flex-shrink:0;"></span>
+              </div>
+              <div class="row" style="flex-shrink:0;">
+                <div class="row" style="gap:3px;">
+                  <button class="btn btn-sm" id="btnRvPrev" data-tip="이전 항목 (←)">‹ 이전</button>
+                  <button class="btn btn-sm" id="btnRvNext" data-tip="다음 항목 (→)">다음 ›</button>
+                </div>
+                <span class="bar-sep"></span>
+                <button class="btn btn-sm" id="btnRvPlain" data-tip="얼굴·체형 변형 없이 색감만 다시 적용">색감만 재처리</button>
+                <button class="btn btn-sm" id="btnRvNai" data-tip="결과 이미지를 부분수정 · 유동화 · 광택제거 · 브러쉬 통합 화면에서 열기">한장 편집</button>
+                <button class="btn btn-primary btn-sm" id="btnRvApprove" data-tip="승인하고 다음 장으로 (Enter)">승인</button>
+              </div>
+            </div>
+
+            <div class="stage-canvas-wrap" id="rvStage">
+              <div class="empty-drop" id="rvEmpty">
+                <div class="empty-drop-inner">
+                  <div class="empty-ic-wrap">
+                    <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>
+                  </div>
+                  <h2>검수할 처리 결과가 없습니다</h2>
+                  <p>보정 탭에서 일괄 처리를 마치면 방향키와 분할 슬라이더로 전후 결과를 빠르게 검수할 수 있습니다.</p>
+                </div>
+              </div>
+              <div class="compare-box hidden" id="rvCompare">
+                <span class="split-pill before">원본</span>
+                <span class="split-pill after">처리 결과</span>
+                <div class="compare-inner" id="rvInner">
+                  <img id="rvAfterImg" alt="">
+                  <div class="cmp-before-clip" id="rvBeforeClip"><img id="rvBeforeImg" alt=""></div>
+                  <div class="cmp-divider" id="rvDivider"></div>
+                </div>
+              </div>
+              <div class="zoom-bar hidden" id="rvZoomBar">
+                <button class="btn" id="rvZOut">−</button>
+                <span class="muted" id="rvZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="rvZIn">+</button>
+                <button class="btn" id="rvZFit">맞춤</button>
+                <button class="btn" id="rvZ1">1:1</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">Enter 승인 · ←/→ 이동 · \ 원본</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ===================== macOS 시트 · NSAlert · 오버레이 ===================== -->
+<div class="drop-ov" id="dropOv">
+  <div class="drop-ov-card" id="dropOvCard">
+    <div class="drop-ov-ic" id="dropOvIc">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+    </div>
+    <div class="drop-ov-title" id="dropOvTitle">여기에 놓아서 불러오기</div>
+    <div class="drop-ov-sub" id="dropOvSub">폴더나 이미지를 여러 개 한 번에 놓을 수 있어요</div>
+  </div>
+</div>
+
+<div class="scrim" id="runScrim">
+  <div class="modal">
+    <div class="modal-h">
+      <span id="runTitle">처리 중…</span>
+      <span class="muted" id="runEta"></span>
+    </div>
+    <div class="modal-b">
+      <div class="prog-track"><div class="prog-fill" id="runFill"></div></div>
+      <div class="row-between">
+        <span id="runCur" class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">준비 중…</span>
+        <strong id="runStat" style="font-variant-numeric:tabular-nums;">0 / 0</strong>
+      </div>
+      <div class="log-box hidden" id="runLog"></div>
+    </div>
+    <div class="modal-f" id="runFoot">
+      <button class="btn btn-bad" id="btnRunCancel">중지</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="prefsScrim">
+  <div class="modal" style="width:min(390px,92vw);">
+    <div class="modal-h">
+      <span>환경 설정</span>
+      <button class="iconbtn" id="btnPrefsClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b" style="gap:2px;">
+      <div class="set-row">
+        <div>
+          <div style="font-weight:500;">하위 폴더 포함</div>
+          <div class="tiny">추가한 폴더 안의 하위 폴더 이미지도 함께 불러옵니다</div>
+        </div>
+        <input type="checkbox" class="sw-inp" id="chkRec" checked>
+      </div>
+      <div class="set-row">
+        <div>
+          <div style="font-weight:500;">그래픽카드 가속</div>
+          <div class="tiny" id="devLabel">장치 확인 중…</div>
+        </div>
+        <input type="checkbox" class="sw-inp" id="chkGpu">
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-primary" id="btnPrefsOk">완료</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="exportScrim">
+  <div class="modal">
+    <div class="modal-h">
+      <span>출력 · 저장 설정</span>
+      <button class="iconbtn" id="btnExpClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b">
+      <div class="row-between">
+        <span><strong>2배 AI 확대</strong> (Real-ESRGAN)</span>
+        <input type="checkbox" class="sw-inp" id="optUpscale" checked>
+      </div>
+      <div class="set-row">
+        <span class="muted">가로 2000px 이상은 확대 건너뛰기</span>
+        <input type="checkbox" class="sw-inp" id="optSkipBig" checked>
+      </div>
+      <div class="set-row">
+        <span class="muted" data-tip="켜면 이미 결과/백업이 있는 파일은 다시 처리하지 않고 건너뜁니다">이미 처리된 장 건너뛰기</span>
+        <input type="checkbox" class="sw-inp" id="optSkipDone">
+      </div>
+      <hr class="sep-line">
+      <div class="seg full" id="optModeSeg">
+        <button class="active" data-m="new">새 폴더에 저장 (_보정)</button>
+        <button data-m="inplace">원본 덮어쓰기 (이전\ 백업)</button>
+      </div>
+      <div id="optNewBox" class="mt-6">
+        <div class="row">
+          <input type="text" id="optOutDir" readonly placeholder="기본값: 원본 옆 폴더명_보정">
+          <button class="btn btn-sm" id="btnPickOutDir">선택…</button>
+          <button class="btn btn-ghost btn-sm" id="btnClearOutDir">기본</button>
+        </div>
+      </div>
+      <div id="optInplaceBox" class="mt-6 hidden">
+        <div class="muted">원본 백업 버전 폴더 이름 (예: 1.0.0)</div>
+        <input type="text" id="optVer" value="1.0.0" class="mt-6">
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn btn-primary" id="btnExpOk">완료</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="renameScrim">
+  <div class="modal modal-lg">
+    <div class="modal-h">
+      <span>파일 이름 정리</span>
+      <button class="iconbtn" id="btnRenameClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b">
+      <div class="muted">끝의 (12), [2] 번호를 제거합니다. 겹치는 파일명은 건드리지 않고 개별 보정 기록도 이어집니다.</div>
+      <div class="log-box" id="renameList" style="max-height:360px;"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-ghost hidden" id="btnRenameUndo" style="margin-right:auto;">이전 정리 되돌리기</button>
+      <button class="btn" id="btnRenameCancel">취소</button>
+      <button class="btn btn-primary" id="btnRenameApply">이름 바꾸기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 단축키 안내 시트 (인스펙터 안의 지저분한 텍스트 박스를 완전히 대체!) -->
+<div class="scrim" id="helpScrim">
+  <div class="modal modal-lg" style="width:min(620px,94vw);">
+    <div class="modal-h">
+      <span>키보드 단축키 안내</span>
+      <button class="iconbtn" id="btnHelpClose" data-tip="닫기 (Esc)">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b">
+      <div class="kbd-grid">
+        <div class="kbd-sec">
+          <h4>공통 · 탐색</h4>
+          <div class="kbd-row"><span>폴더 추가</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">O</kbd></span></div>
+          <div class="kbd-row"><span>사이드바 보기/숨기기</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">B</kbd></span></div>
+          <div class="kbd-row"><span>상단 탭 전환</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">1~6</kbd></span></div>
+          <div class="kbd-row"><span>화면 끌어서 이동</span><span class="kbd-keys"><kbd class="mac-kbd">Space</kbd><span>+ 드래그</span></span></div>
+          <div class="kbd-row"><span>마우스 위치 중심 확대</span><span class="kbd-keys"><kbd class="mac-kbd">휠</kbd><span>/</span><kbd class="mac-kbd">+</kbd><kbd class="mac-kbd">−</kbd><kbd class="mac-kbd">0</kbd><kbd class="mac-kbd">1</kbd></span></div>
+          <div class="kbd-row"><span>한장 편집 확대 · 축소 · 맞춤</span><span class="kbd-keys"><kbd class="mac-kbd">Ctrl</kbd><kbd class="mac-kbd">+</kbd><kbd class="mac-kbd">−</kbd><kbd class="mac-kbd">0</kbd></span></div>
+          <div class="kbd-row"><span>누르는 동안 원본 비교</span><span class="kbd-keys"><kbd class="mac-kbd">\</kbd></span></div>
+        </div>
+        <div class="kbd-sec">
+          <h4>① 셀렉 · 비교</h4>
+          <div class="kbd-row"><span>채택 / B컷 / 탈락 / 미분류</span><span class="kbd-keys"><kbd class="mac-kbd">Q</kbd><kbd class="mac-kbd">W</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">R</kbd></span></div>
+          <div class="kbd-row"><span>크게 보기 (Quick Look)</span><span class="kbd-keys"><kbd class="mac-kbd">Space</kbd><span>/ 더블클릭</span></span></div>
+          <div class="kbd-row"><span>나란히 / 한눈에 비교</span><span class="kbd-keys"><kbd class="mac-kbd">C</kbd><span>(전환</span><kbd class="mac-kbd">M</kbd><span>)</span></span></div>
+          <div class="kbd-row"><span>비교 기준 바꾸기 / 1:1 확대</span><span class="kbd-keys"><kbd class="mac-kbd">S</kbd><span>/</span><kbd class="mac-kbd">Z</kbd></span></div>
+          <div class="kbd-row"><span>이전 / 다음 묶음</span><span class="kbd-keys"><kbd class="mac-kbd">[</kbd><kbd class="mac-kbd">]</kbd></span></div>
+          <div class="kbd-row"><span>그리드 4방향 포커스 이동</span><span class="kbd-keys"><kbd class="mac-kbd">←</kbd><kbd class="mac-kbd">→</kbd><kbd class="mac-kbd">↑</kbd><kbd class="mac-kbd">↓</kbd></span></div>
+        </div>
+        <div class="kbd-sec">
+          <h4>② 한장 편집 (부분수정 · 유동화 · 광택 · 브러쉬)</h4>
+          <div class="kbd-row"><span>붓 크기 / 경도 조절</span><span class="kbd-keys"><kbd class="mac-kbd">[</kbd><kbd class="mac-kbd">]</kbd><span>/</span><kbd class="mac-kbd">Shift+[ ]</kbd></span></div>
+          <div class="kbd-row"><span>유동화 밀기·오목·볼록·고정·복원</span><span class="kbd-keys"><kbd class="mac-kbd">W</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">F</kbd><kbd class="mac-kbd">R</kbd></span></div>
+          <div class="kbd-row"><span>브러쉬 · 문지르기 · 광택제거 · 복원 · 스포이드</span><span class="kbd-keys"><kbd class="mac-kbd">B</kbd><kbd class="mac-kbd">S</kbd><kbd class="mac-kbd">G</kbd><kbd class="mac-kbd">E</kbd><kbd class="mac-kbd">I</kbd><span>/</span><kbd class="mac-kbd">Alt</kbd></span></div>
+          <div class="kbd-row"><span>캔버스 회전 / 통합 원본 저장</span><span class="kbd-keys"><kbd class="mac-kbd">R</kbd><span>+드래그 /</span><kbd class="mac-kbd">Ctrl+S</kbd></span></div>
+          <div class="kbd-row"><span>일괄 재생성 체크</span><span class="kbd-keys"><kbd class="mac-kbd">C</kbd><span>/</span><kbd class="mac-kbd">Shift+C</kbd></span></div>
+        </div>
+        <div class="kbd-sec">
+          <h4>③ 보정 · ④ 자르기 · ⑤ 검수</h4>
+          <div class="kbd-row"><span>이전 / 다음 이미지</span><span class="kbd-keys"><kbd class="mac-kbd">←</kbd><kbd class="mac-kbd">→</kbd></span></div>
+          <div class="kbd-row"><span>현재 이미지 처리 제외/포함</span><span class="kbd-keys"><kbd class="mac-kbd">X</kbd></span></div>
+          <div class="kbd-row"><span>슬라이더 수치 직접 입력 / 초기화</span><span class="kbd-keys"><span>수치 클릭 / 더블클릭</span></span></div>
+          <div class="kbd-row"><span>검수 승인 후 다음 장</span><span class="kbd-keys"><kbd class="mac-kbd">Enter</kbd></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-primary" id="btnHelpOk">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="askScrim" style="z-index:97;">
+  <div class="modal" style="z-index:98;">
+    <div class="modal-h"><span id="askTitle">확인</span></div>
+    <div class="modal-b">
+      <div id="askMsg" style="white-space:pre-wrap;color:var(--text2);line-height:1.52;"></div>
+      <input type="text" id="askInput" class="hidden">
+    </div>
+    <div class="modal-f">
+      <button class="btn" id="askCancel">취소</button>
+      <button class="btn btn-primary" id="askOk">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- 폴더로 나눠 저장 모달 -->
+<div class="scrim" id="cullExportScrim">
+  <div class="modal" style="width:min(410px,92vw);">
+    <div class="modal-h">
+      <span>폴더로 나눠 저장</span>
+      <button class="iconbtn" id="btnCxClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b" style="gap:8px;">
+      <div class="tiny">원본 폴더 아래 <strong>_셀렉/(채택·B컷·탈락)/(캐릭터명)/</strong> 구조로 정리합니다.</div>
+      <div class="set-row">
+        <span>채택 <span class="tiny" id="cxPickCnt"></span></span>
+        <input type="checkbox" class="sw-inp" id="cxPick" checked>
+      </div>
+      <div class="set-row">
+        <span>B컷 <span class="tiny" id="cxHoldCnt"></span></span>
+        <input type="checkbox" class="sw-inp" id="cxHold" checked>
+      </div>
+      <div class="set-row">
+        <span>탈락 <span class="tiny" id="cxRejCnt"></span></span>
+        <input type="checkbox" class="sw-inp" id="cxRej">
+      </div>
+      <hr class="sep-line">
+      <div class="set-row">
+        <span>캐릭터별 하위 폴더로 나누기</span>
+        <input type="checkbox" class="sw-inp" id="cxByChar" checked>
+      </div>
+      <div class="seg full" id="cxModeSeg">
+        <button class="active" data-m="copy">복사 (원본 유지)</button>
+        <button data-m="move">이동 (되돌리기 가능)</button>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button class="btn" id="btnCxCancel">취소</button>
+      <button class="btn btn-primary" id="btnCxRun">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAI 일괄 재생성 (매크로) 모달 -->
+<div class="scrim" id="naiMacroScrim">
+  <div class="modal" style="width:min(480px,94vw);">
+    <div class="modal-h">
+      <span>NAI 일괄 재생성 매크로</span>
+      <button class="iconbtn" id="btnNmClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b" style="gap:10px;max-height:74vh;overflow-y:auto;">
+      <div class="nai-preset-wrap" style="margin-bottom:0;padding-bottom:8px;">
+        <div class="row-between">
+          <span class="tiny" id="nmMacroTitle">저장된 매크로 레시피</span>
+          <button type="button" class="linkbtn inline" id="btnNmSaveMacro">+ 매크로 저장</button>
+        </div>
+        <div class="nai-preset-chips" id="nmMacroChips"></div>
+      </div>
+
+      <div>
+        <div class="row-between" style="margin-bottom:5px;">
+          <span style="font-size:12px;font-weight:600;">대상 그림</span>
+          <button type="button" class="linkbtn inline subtle hidden" id="btnNmClearChk">체크 비우기</button>
+        </div>
+        <div class="nm-seg" id="nmSourceSeg">
+          <button type="button" data-src="checked">체크 (0)</button>
+          <button type="button" data-src="pick">셀렉 채택 (0)</button>
+          <button type="button" data-src="bcut">셀렉 B컷 (0)</button>
+          <button type="button" data-src="reject">셀렉 탈락 (0)</button>
+          <button type="button" data-src="all">전체 (0)</button>
+        </div>
+        <div class="tiny mt-4" id="nmSourceHint">필름스트립 오른쪽 위 체크(✓) 또는 셀렉 탭의 채택·탈락 항목을 한 번에 재생성합니다.</div>
+      </div>
+
+      <div class="row" style="gap:8px;">
+        <div style="flex:1.15;">
+          <div class="tiny" style="margin-bottom:3px;">베이스 프롬프트 프리셋</div>
+          <select id="nmPreset"></select>
+        </div>
+        <div style="flex:1;">
+          <div class="tiny" style="margin-bottom:3px;">모델</div>
+          <select id="nmModel"></select>
+        </div>
+      </div>
+
+      <div>
+        <div class="tiny" style="margin-bottom:4px;">생성 방식</div>
+        <div class="seg full" id="nmActionSeg">
+          <button type="button" class="active" data-act="i2i">i2i (원본 구도 유지)</button>
+          <button type="button" data-act="txt2img">새로 뽑기 (완전 재생성)</button>
+        </div>
+      </div>
+
+      <div id="nmI2iBox">
+        <div class="sl-row">
+          <div class="sl-head"><span>변형 강도 (Strength)</span><span class="sl-val" id="vNmStr">0.65</span></div>
+          <input type="range" id="nmStrength" min="0.1" max="1.0" step="0.01" value="0.65">
+        </div>
+      </div>
+      <div id="nmT2iBox" class="hidden">
+        <div class="sl-row">
+          <div class="sl-head"><span>새로 뽑기 크기</span></div>
+          <select id="nmGenSize">
+            <option value="same">각 원본 그림 비율 (Opus 무료)</option>
+            <option value="832x1216">세로 832×1216 (Opus 무료)</option>
+            <option value="1216x832">가로 1216×832 (Opus 무료)</option>
+            <option value="1024x1024">정사각 1024×1024 (Opus 무료)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sl-row">
+        <div class="sl-head"><span>각 그림 태그 조합</span></div>
+        <select id="nmTagMode">
+          <option value="preset_plus_char">프리셋 베이스 + 각 그림 원본 캐릭터 태그 (추천)</option>
+          <option value="preset_plus_scene">프리셋 베이스 + 원본 장면·배경 + 원본 캐릭터 (화풍만 교체)</option>
+          <option value="orig_all">각 그림 원본 태그 전부 유지 (모델만 교체)</option>
+          <option value="current_all">현재 화면 프롬프트·캐릭터 그대로 통일</option>
+        </select>
+      </div>
+
+      <div class="row" style="gap:8px;align-items:flex-end;">
+        <div style="flex:1.2;">
+          <div class="tiny" style="margin-bottom:3px;">장당 생성 수 (1~100)</div>
+          <input type="number" id="nmPerCount" value="3" min="1" max="100">
+        </div>
+        <div style="flex:0.8;">
+          <div class="tiny" style="margin-bottom:3px;">CFG</div>
+          <input type="number" id="nmScale" value="5.0" min="1" max="10" step="0.5">
+        </div>
+        <div style="flex:0.8;">
+          <div class="tiny" style="margin-bottom:3px;">스텝</div>
+          <input type="number" id="nmSteps" value="28" min="10" max="50">
+        </div>
+      </div>
+
+      <div>
+        <div class="tiny" style="margin-bottom:3px;">저장 위치 (원본 보존 · 완료 후 셀렉으로 바로 열기 가능)</div>
+        <div class="row" style="gap:5px;">
+          <input type="text" id="nmOutDir" readonly placeholder="기본: 원본폴더\_재생성\날짜_프리셋명\">
+          <button type="button" class="btn btn-sm" id="btnNmPickDir">폴더…</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnNmClearDir">기본</button>
+        </div>
+      </div>
+      <div class="tiny" id="nmSummary" style="text-align:right;margin-top:-2px;"></div>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn" id="btnNmExportQueue" style="margin-right:auto;" data-tip="선택한 그림들을 NAI 오토세이버에서 불러올 수 있는 대기열(.json)로 저장">대기열로 저장…</button>
+      <button type="button" class="btn" id="btnNmCancel">취소</button>
+      <button type="button" class="btn btn-primary" id="btnNmStart">일괄 재생성 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- 다중 NAI API 키 관리 모달 -->
+<div class="scrim" id="apiKeysScrim">
+  <div class="modal" style="width:min(600px,95vw);">
+    <div class="modal-h">
+      <span>NAI 다중 API 키 관리 · NAI5 생성 가능량</span>
+      <button class="iconbtn" id="btnApiKeysClose" data-tip="닫기">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-b" style="gap:10px;">
+      <div class="tiny" style="line-height:1.5;">
+        켜 둔 API 키 개수만큼 <strong>동시에 병렬로 생성</strong>해 속도가 N배 빨라집니다. 각 키마다 3~10초 랜덤 쉬는 시간이 따로 계산되어 계정 대기열 밀림을 방지합니다. (토큰은 로컬 <code>nai_keys.json</code>에만 보관되며 깃허브에 절대 올라가지 않습니다.)
+      </div>
+      <div class="out-card" style="padding:10px;">
+        <div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <input type="text" id="inpNewKeyLabel" placeholder="별칭 (예: 본계정, 부계정)" style="width:190px;">
+          <span class="tiny">비우면 자동 번호 · 여러 개를 줄바꿈·쉼표·공백으로 한 번에 붙여넣어도 됩니다</span>
+        </div>
+        <div class="row" style="gap:6px;align-items:flex-start;">
+          <textarea id="inpNewKeyTokens" rows="2" placeholder="pst-... 토큰 입력 (여러 개면 줄바꿈 또는 쉼표로 구분)" style="flex:1;font-family:var(--mono);font-size:11.5px;"></textarea>
+          <button type="button" class="btn btn-primary" id="btnAddApiKeys" style="height:48px;padding:0 14px;">+ 키 추가</button>
+        </div>
+      </div>
+      <div class="row-between">
+        <span style="font-weight:600;font-size:12px;">등록된 API 키 목록</span>
+        <button type="button" class="btn btn-sm" id="btnTestAllApiKeys">구독 · NAI5 잔량 · Anlas 확인</button>
+      </div>
+      <div class="out-v5-sum hidden" id="outKeysQuotaSummary"></div>
+      <div class="out-keys-list" id="outApiKeysList"></div>
+      <div class="set-row" style="padding:7px 10px;border-radius:8px;background:var(--panel);border:0.5px solid var(--line);">
+        <div>
+          <div style="font-weight:600;font-size:11.5px;">NAI5 무료 배터리(0%) 소진 시 Anlas 차감 방지</div>
+          <div class="tiny">배터리가 다 닳은 계정은 Anlas를 깎지 않고 자동 일시중지하며, 남은 정상 키들로 작업을 이어갑니다</div>
+        </div>
+        <input type="checkbox" class="sw-inp" id="outModalProtectAnlas">
+      </div>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn btn-primary" id="btnApiKeysOk">완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- 풀스크린 비교 모달 (나란히 1:1 대결 / 한눈에 그리드) -->
+<div class="cull-compare hidden" id="cullCompare" data-mode="pair" data-actual="false">
+  <div class="cmp-top">
+    <button class="cmp-nav" id="cmpPrevGroup" type="button" data-tip="이전 묶음 ([)">‹</button>
+    <div class="cmp-titles">
+      <span class="cmp-title" id="cmpTitle">비교</span>
+      <span class="cmp-sub" id="cmpSub"></span>
+    </div>
+    <button class="cmp-nav" id="cmpNextGroup" type="button" data-tip="다음 안 한 묶음 (])">›</button>
+    <div class="cmp-aes hidden" id="cmpAesChip"></div>
+    <button class="cmp-rest-btn hidden" id="cmpRejectRest" type="button" data-tip="채택을 고른 뒤 남은 미분류만 탈락 처리"></button>
+    <span style="flex:1;"></span>
+    <div class="cmp-seg" id="cmpModeSeg">
+      <button type="button" data-cmp-mode="pair" aria-checked="true" data-tip="왼쪽 미분류 · 오른쪽 기준 나란히 (M)">나란히</button>
+      <button type="button" data-cmp-mode="grid" aria-checked="false" data-tip="모두 한 화면에 (M)">한눈에</button>
+    </div>
+    <div class="cmp-seg cmp-filter" id="cmpFilterSeg">
+      <button type="button" data-cmp-filter="all" aria-checked="true">전체</button>
+      <button type="button" data-cmp-filter="keep" aria-checked="false" data-tip="탈락은 빼고 보기">탈락 제외</button>
+      <button type="button" data-cmp-filter="pick" aria-checked="false">채택만</button>
+    </div>
+    <button class="cmp-close" id="cmpClose" type="button" data-tip="닫기 (Esc)">×</button>
+  </div>
+  <div class="cmp-grid" id="cmpGrid"></div>
+  <div class="cmp-hint" id="cmpHint"></div>
+</div>
+
+<!-- Quick Look 라이트박스 -->
+<div class="lightbox" id="lightbox" data-actual="false">
+  <div class="lb-top">
+    <strong id="lbName" style="font-size:13px;"></strong>
+    <span class="lb-cull" id="lbCullBadge"></span>
+    <span class="lb-meta" id="lbMeta"></span>
+    <span class="lb-count" id="lbCount"></span>
+    <button class="cmp-close" id="lbClose" type="button" data-tip="닫기 (Esc / Space)">×</button>
+  </div>
+  <div class="lb-stage" id="lbStage"><img id="lbImg" alt=""></div>
+  <button class="lb-side-nav lb-prev hidden" id="lbPrev" type="button" data-tip="이전 그림 (←)">‹</button>
+  <button class="lb-side-nav lb-next hidden" id="lbNext" type="button" data-tip="다음 그림 (→)">›</button>
+  <div class="lb-actions" id="lbActions">
+    <button type="button" id="lbGood" data-lb-label="pick" data-tip="채택 (Q)">채택 <kbd>Q</kbd></button>
+    <button type="button" id="lbBcut" data-lb-label="hold" data-tip="B컷 (W)">B컷 <kbd>W</kbd></button>
+    <button type="button" id="lbBad" data-lb-label="reject" data-tip="탈락 (E)">탈락 <kbd>E</kbd></button>
+    <button type="button" id="lbNone" data-lb-label="none" data-tip="미분류 (R)">미분류 <kbd>R</kbd></button>
+    <span class="lb-sep" id="lbSep"></span>
+    <button type="button" id="lbNai" data-tip="부분수정 · 픽셀 유동화 · 광택제거 · 브러쉬 통합 화면에서 열기">한장 편집</button>
+  </div>
+  <div class="lb-hint" id="lbHint">←/→ 넘기기 · Q 채택 · W B컷 · E 탈락 (자동 다음 장) · R 미분류 · 이미지 클릭 1:1 확대 · Esc/Space 닫기</div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<div class="grip-r" data-grip="r"></div>
+<div class="grip-b" data-grip="b"></div>
+<div class="grip-br" data-grip="br"></div>
+
+<script src="js/core.js?v=273"></script>
+<script src="js/output.js?v=273"></script>
+<script src="js/cull.js?v=273"></script>
+<script src="js/deform.js?v=273"></script>
+<script src="js/liquify.js?v=273"></script>
+<script src="js/brush.js?v=273"></script>
+<script src="js/nai.js?v=273"></script>
+<script src="js/retouch.js?v=273"></script>
+<script src="js/crop.js?v=273"></script>
+<script src="js/review.js?v=273"></script>
+</body>
+</html>
