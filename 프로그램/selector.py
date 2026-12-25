@@ -3,12 +3,12 @@
 1) 애니/웹툰 전용 얼굴 탐지 (anime_face.onnx) + 눈 탐지 (anime_eye.onnx)
 2) 색감 완전 차단: 얼굴 크롭을 명도(CIE L*) 정규화 흑백으로 변환
 3) 3중 얼굴 판정:
-   - 유저 안목 프로필 (7~12월 '업로드용' 수천 장 얼굴 DINOv2 임베딩 매니폴드 kNN)
+   - 유저 안목 프로필 (기준 폴더 얼굴 DINOv2 임베딩 매니폴드 kNN)
    - 얼굴 작화 미학 모델 (anime_aesthetic.onnx, 선택적/정밀)
    - 눈 선명도·대칭·붕괴/기형 검사 + 얼굴 선화 선명도
    - 능동 학습: 유저가 '합격/탈락' 찍은 얼굴 임베딩을 실시간 반영 (Ridge 분류기)
 4) 2갈래 셀렉:
-   - 갈래 1 (group): 같은 장면 후보끼리 비교 (예: 김춘자_실외 밤 질투 (1)~(15))
+   - 갈래 1 (group): 같은 장면 후보끼리 비교 (예: 캐릭터A_실외 밤 질투 (1)~(15))
    - 갈래 2 (set):   캐릭터 세트 전체에서 수준 이하(작붕·못생김·딴사람) 솎아내기
 """
 import hashlib
@@ -455,11 +455,11 @@ def _deform_metrics(face_rgb_u8):
         return None
 
 
-# ------------------------------------------------------------------ 7~12월 업로드용 안목 프로필 학습
+# ------------------------------------------------------------------ 기준 폴더 안목 프로필 학습
 def find_upload_images(dearest_root=None, months=('2026_07', '2026_08', '2026_09', '2026_10', '2026_11', '2026_12')):
-    """Dearest의 7~12월 '업로드용' 폴더 이미지 전부 수집."""
+    """작업 루트 하위 기준 폴더('업로드용') 이미지 전부 수집."""
     if dearest_root is None:
-        # ...\Dearest\공통\보정 작업실\프로그램 -> 3단계 위가 Dearest
+        # ...\보정 작업실\프로그램 -> 3단계 위가 작업 루트
         dearest_root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
     exts = ('.png', '.jpg', '.jpeg', '.webp')
     found = []
@@ -482,11 +482,11 @@ def find_upload_images(dearest_root=None, months=('2026_07', '2026_08', '2026_09
 
 
 def build_taste_profile(dearest_root=None, progress=None, sample_aes=180):
-    """7~12월 '이미지\\업로드용' 전체에서 색감 제거된 얼굴 임베딩 + 품질 기준 분포를 구축."""
+    """기준 폴더 전체에서 색감 제거된 얼굴 임베딩 + 품질 기준 분포를 구축."""
     global _profile_cache, _clf_cache
     files, n_proj = find_upload_images(dearest_root)
     if not files:
-        raise RuntimeError('7~12월 업로드용 이미지를 찾지 못했어요.')
+        raise RuntimeError('기준 폴더 이미지를 찾지 못했어요.')
 
     embs = []
     buckets = []
@@ -748,7 +748,7 @@ def record_feedback(path, label, emb=None):
 
 
 def _personal_classifier():
-    """유저 피드백(합격/탈락) + 업로드용 양성 샘플로 초고속 Ridge 취향 분류기 학습."""
+    """유저 피드백(합격/탈락) + 기준 양성 샘플로 초고속 Ridge 취향 분류기 학습."""
     global _clf_cache
     fb = load_feedback()
     n_fb = len(fb)
@@ -764,7 +764,7 @@ def _personal_classifier():
 
     prof = _load_profile()
     pos_list = list(goods)
-    # 업로드용 얼굴을 기본 양성 앵커로 섞어 과적합 방지
+    # 기준 얼굴을 기본 양성 앵커로 섞어 과적합 방지
     if prof is not None and len(prof['embs']) > 0:
         E = prof['embs']
         step = max(1, len(E) // max(40, len(bads) * 8))
@@ -1126,14 +1126,14 @@ _TAIL_RE = re.compile(r'(?:[\s_-]*[\(\[]\s*\d+\s*[\)\]]|[\s_-]+(?:copy|v\d+)|\s+
 
 
 def scene_group_key(path):
-    """같은 장면 후보 묶기 키: '김춘자_실외 밤 질투 (12).webp' -> '김춘자_실외 밤 질투'."""
+    """같은 장면 후보 묶기 키: '캐릭터A_실외 밤 질투 (12).webp' -> '캐릭터A_실외 밤 질투'."""
     stem = os.path.splitext(os.path.basename(path))[0]
     cleaned = _TAIL_RE.sub('', stem).strip(' _-')
     return cleaned or stem
 
 
 def char_group_key(path):
-    """캐릭터 이름 추출: '김춘자_실외 밤 질투.png' -> '김춘자' (없으면 폴더명)."""
+    """캐릭터 이름 추출: '캐릭터A_실외 밤 질투.png' -> '캐릭터A' (없으면 폴더명)."""
     stem = os.path.splitext(os.path.basename(path))[0]
     if '_' in stem:
         head_tok = stem.split('_', 1)[0].strip()

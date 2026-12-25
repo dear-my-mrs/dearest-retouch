@@ -717,7 +717,7 @@ class Api:
         )
 
     def cull_rebuild_profile(self):
-        """7~12월 '이미지\\업로드용' 기준으로 안목 프로필 재학습."""
+        """기준 폴더 이미지로 안목 프로필 재학습."""
         if self._culling or self._running:
             return dict(ok=False, why='다른 작업이 끝난 뒤 실행해 주세요')
         self._culling = True

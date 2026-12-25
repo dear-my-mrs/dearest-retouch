@@ -387,9 +387,9 @@ window.CULL = (() => {
     }
 
     $('#btnCullRebuild').onclick = async () => {
-      const ok = await ask('안목 프로필 재학습', '7~12월 이미지\\업로드용 폴더 전체에서 얼굴을 다시 추출해 안목 기준을 갱신할까요?\n(약 3~5분 소요됩니다)', { okText: '재학습 시작' });
+      const ok = await ask('안목 프로필 재학습', '기준 폴더 전체에서 얼굴을 다시 추출해 안목 기준을 갱신할까요?\n(약 3~5분 소요됩니다)', { okText: '재학습 시작' });
       if (!ok) return;
-      showRunModal('7~12월 업로드용 안목 학습 중…');
+      showRunModal('기준 폴더 안목 학습 중…');
       window.onCullProfileProgress = p => {
         const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
         $('#runFill').style.width = pct + '%';

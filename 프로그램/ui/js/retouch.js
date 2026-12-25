@@ -442,7 +442,7 @@ window.RETOUCH = (() => {
     const add = document.createElement('button');
     add.className = 'c-chip'; add.textContent = '+ 캐릭터';
     add.onclick = async () => {
-      const name = await ask('캐릭터 추가', '파일 이름에 들어갈 캐릭터 이름을 입력하세요 (예: 김춘자)', { input: true });
+      const name = await ask('캐릭터 추가', '파일 이름에 들어갈 캐릭터 이름을 입력하세요 (예: 캐릭터A)', { input: true });
       if (!name || !name.trim()) return;
       const n = name.trim();
       colors[n] = {
