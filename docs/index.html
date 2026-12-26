@@ -408,6 +408,16 @@
       border: 1px solid var(--border);
     }
 
+    .shot-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+    }
+
     /* 구분선 */
     .divider {
       text-align: center;
@@ -539,66 +549,77 @@
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">01</span>
-          <span class="item-title">출력 — NAI 다중 API 병렬 생성 스튜디오 ✦</span>
+          <span class="item-title">출력 — NAI 다중 API 병렬 생성 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/01_output.png" alt="보정 작업실 출력 탭 화면" loading="lazy" />
         <div class="item-box">
-          - <strong>다중 키 병렬 생성 &amp; 배터리 보호</strong>: 여러 NovelAI Persistent API Token을 등록해 활성 키 수만큼 동시에 병렬 생성해요. NAI V5 무료 배터리 잔량과 생성 가능 장수를 실시간으로 보여 주고, 배터리 소진 시 Anlas 차감 방지 일시중지도 지원해요.<br />
-          - <strong>풀 서브모드 지원</strong>: <code>바로 생성</code> · <code>조합</code> · <code>복수 대기열 JSON</code> · <code>폴더 i2i</code> · <code>기록 재생성</code> · <code>Precise Reference(최대 8장)</code> · 무손실 WebP/PNG 저장을 모두 내장했어요.
+          <strong>① 키 등록</strong>: 오른쪽 위 <code>API 키 등록</code>에서 NovelAI Persistent API Token(<code>pst-...</code>)을 1개 이상 넣고 켜 두면 활성 키 수만큼 동시에 병렬 생성해요.<br />
+          <strong>② 프롬프트·레퍼런스 입력</strong>: 저장 이름과 베이스 프롬프트를 적고, 필요하면 <code>+ 캐릭터 추가</code>나 <code>+ 레퍼런스 추가</code>(최대 8장)를 눌러요.<br />
+          <strong>③ 바로 생성 / 대기열</strong>: 파란 <code>바로 생성 시작</code> 버튼으로 즉시 뽑거나, 여러 대기열 JSON을 등록해 연속·교차 실행할 수 있어요.
         </div>
       </div>
 
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">02</span>
-          <span class="item-title">셀렉 — 색감 배제 AI 얼굴 선별 ✦</span>
+          <span class="item-title">셀렉 — AI 얼굴 선별 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/02_cull.png" alt="보정 작업실 셀렉 탭 화면" loading="lazy" />
         <div class="item-box">
-          - <strong>얼굴 중심 판별</strong>: 명도 정규화 흑백 변환으로 색감 영향을 완전히 끄고, 오직 얼굴 구조·눈매·선화 선명도만 보고 선별해요.<br />
-          - <strong>후보 자동 그룹화 &amp; 능동 학습</strong>: 같은 장면 후보를 자동으로 묶어 숫자키 <code>1~9</code>로 빠르게 픽하고, 합격/탈락 피드백이 쌓일수록 내 취향에 맞춰 더 정확해져요.
+          <strong>① 폴더 넣기</strong>: 날것 이미지 폴더를 화면에 끌어다 놓거나 <code>폴더 선택…</code>을 눌러요.<br />
+          <strong>② AI 분석</strong>: 오른쪽 패널에서 <code>후보 비교</code> 또는 <code>세트 솎아내기</code>를 고른 뒤 <code>내 안목으로 분석</code>을 누르면 색감을 배제하고 얼굴 구조·눈매만 채점해 줘요.<br />
+          <strong>③ 고속 선별</strong>: 키보드 <code>Q</code>(채택) · <code>W</code>(B컷) · <code>E</code>(탈락) 또는 숫자키 <code>1~9</code>로 빠르게 픽한 뒤 아래 <code>채택본 보정으로 넘기기</code>를 누르면 바로 보정 탭으로 이어져요.
         </div>
       </div>
 
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">03</span>
-          <span class="item-title">한장 편집 — 5모드 통합 캔버스 ✦</span>
+          <span class="item-title">한장 편집 — 5모드 통합 캔버스 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/03_edit.png" alt="보정 작업실 한장 편집 탭 화면" loading="lazy" />
         <div class="item-box">
-          - <strong>한 캔버스 무손실 연속 작업</strong>: <code>부분수정(NAI 인페인트+레퍼런스)</code> · <code>체형/얼굴</code> · <code>픽셀 유동화</code> · <code>광택제거</code> · <code>GPU 가속 브러쉬</code>를 확대 배율과 위치 그대로 오가며 한 번에 원본 해상도로 저장(<code>Ctrl+S</code>)해요.<br />
-          - <strong>정밀 얼굴·체형 조정</strong>: 눈·눈썹·코·입·턱·이마 높이·시선(눈동자 이동) 세부 조정, 머리/어깨/정수리 핀 조작, 로컬 LaMa AI 빈 배경 메우기까지 지원해요. (저장 시 원본 자동 백업)
+          <strong>① 모드 전환</strong>: 왼쪽 위 5개 탭(<code>부분수정</code> · <code>체형·얼굴</code> · <code>픽셀 유동화</code> · <code>광택제거</code> · <code>브러쉬</code>)을 오가며 같은 캔버스에서 이어서 수정해요.<br />
+          <strong>② NAI 부분수정 &amp; AI 지우기</strong>: 어색한 부위(손·눈·입)를 빨간 붓으로 칠하고 <code>생성형 채우기</code>(NAI) 또는 <code>AI 영역 제거</code>(로컬 LaMa)를 눌러요.<br />
+          <strong>③ 저장</strong>: 수정이 끝나면 <code>Ctrl+S</code> 또는 <code>원본에 저장</code>을 누르세요. 기존 원본은 <code>이전\</code> 폴더에 자동 백업돼요.
         </div>
       </div>
 
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">04</span>
-          <span class="item-title">보정 — 색감 · 캐릭터 색 · 2배 AI 확대 ✦</span>
+          <span class="item-title">보정 — 색감 · 광택 · 2배 AI 확대 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/04_retouch.png" alt="보정 작업실 보정 탭 화면" loading="lazy" />
         <div class="item-box">
-          - 색감 프리셋, 코 광택 자동 제거, 배경 흐림, 캐릭터별 머리·눈 색 보정, 2배 AI 업스케일(<code>upscale_x4.onnx</code>)을 폴더 단위로 일괄 처리해요.<br />
-          - 새 폴더(<code>_보정</code>) 저장과 원본 덮어쓰기 중 원하는 방식을 바로 고를 수 있어요.
+          <strong>① 프리셋 선택</strong>: 오른쪽 <code>프리셋·기본</code>에서 원하는 색감 프리셋을 고르고 <code>코 광택 지우기</code> · <code>배경 흐림</code> 강도를 조절해요.<br />
+          <strong>② 전후 확인</strong>: 상단의 <code>분할</code> / <code>나란히</code> / <code>보정본</code> 버튼으로 실시간 미리보기를 확인해요.<br />
+          <strong>③ 일괄 처리</strong>: 오른쪽 아래에서 <code>2배 확대 ON</code>과 저장 방식(<code>새 폴더(_보정)</code> / <code>원본 덮어쓰기</code>)을 확인한 뒤 <code>일괄 처리하기</code>를 누르면 끝!
         </div>
       </div>
 
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">05</span>
-          <span class="item-title">자르기 — 이중 AI 얼굴 중앙 자르기 ✦</span>
+          <span class="item-title">자르기 — 얼굴 중앙 자동 자르기 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/05_crop.png" alt="보정 작업실 자르기 탭 화면" loading="lazy" />
         <div class="item-box">
-          - MediaPipe + 애니 전용 얼굴 탐지 AI(<code>anime_face.onnx</code>) 이중 인식으로 측면이나 기울어진 얼굴도 안정적으로 찾아 원하는 비율로 중앙 크롭해요.<br />
-          - 수동으로 옮긴 프레임 위치는 <code>edits.json</code>에 영구 저장돼요.
+          <strong>① 프레임 규격 선택</strong>: 오른쪽에서 <code>1216×658</code> · <code>1200×630</code> · <code>1:1</code> 등 원하는 비율 프리셋을 고르거나 가로·세로 픽셀을 직접 입력해요.<br />
+          <strong>② 얼굴 비중 조절</strong>: <code>얼굴 비중</code>과 <code>세로 중심 위치</code> 슬라이더를 맞추면 이중 AI가 측면·클로즈업 얼굴도 자동으로 중앙에 맞춰 줘요.<br />
+          <strong>③ 미세 조정 &amp; 실행</strong>: 화면에서 프레임을 직접 끌거나 모서리로 크기를 조절한 뒤 아래 <code>일괄 자르기</code>를 눌러 저장해요.
         </div>
       </div>
 
       <div class="item-card">
         <div class="item-head">
           <span class="num-pill">06</span>
-          <span class="item-title">검수 — 전후 분할 비교 및 즉시 재편집 ✦</span>
+          <span class="item-title">검수 — 전후 분할 최종 확인 튜토리얼 ✦</span>
         </div>
+        <img class="shot-img" src="screenshots/06_review.png" alt="보정 작업실 검수 탭 화면" loading="lazy" />
         <div class="item-box">
-          - 일괄 보정 후 <code>←</code>/<code>→</code> 키와 마우스 휠 확대/축소로 전후 분할 비교를 빠르게 훑어봐요.<br />
-          - <code>Enter</code>로 즉시 승인하거나, 수정이 필요한 컷은 곧바로 <strong>한장 편집</strong>으로 점프해 다듬을 수 있어요.
+          <strong>① 전후 분할 비교</strong>: 보정이 끝난 이미지들을 <code>←</code> / <code>→</code> 방향키와 마우스 휠 확대·축소로 빠르게 훑어봐요.<br />
+          <strong>② 즉시 승인 / 재편집</strong>: 마음에 들면 <code>Enter</code>(승인)로 넘어가고, 아쉬운 컷은 오른쪽 위 <code>한장 편집</code> 버튼을 눌러 바로 다듬을 수 있어요.
         </div>
       </div>
     </div>
