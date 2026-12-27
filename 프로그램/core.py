@@ -340,12 +340,12 @@ def save_image(im, dst, meta, fast=True):
 
 
 def list_images(root, recursive=True):
-    """폴더 안 이미지 목록 (이전 폴더, *_보정 폴더는 건너뜀)."""
+    """폴더 안 이미지 목록 (이전 폴더, *_보정, *_자르기 폴더는 건너뜀)."""
     if os.path.isfile(root):
         return [root] if root.lower().endswith(EXTS) else []
     out = []
     for r, ds, fs in os.walk(root):
-        ds[:] = sorted(d for d in ds if d not in SKIP_DIRS and not d.endswith('_보정') and not d.startswith('.'))
+        ds[:] = sorted(d for d in ds if d not in SKIP_DIRS and not d.endswith('_보정') and not d.endswith('_자르기') and not d.startswith('.'))
         out += [os.path.join(r, f) for f in sorted(fs) if f.lower().endswith(EXTS) and not f.startswith('.')]
         if not recursive:
             break
@@ -820,12 +820,14 @@ def face_box(L):
 
 def auto_crop(W, H, face, FW, FH, mode='native', frac=0.5, vpos=0.5):
     """반환 dict(cx, cy, s): s = 프레임 픽셀 / 이미지 픽셀. JS 쪽 같은 식과 맞춰야 해요."""
-    if face and mode == 'face':
+    if mode == 'full':
+        s = max(FW / max(W, 1), FH / max(H, 1))
+    elif face and mode == 'face':
         s = frac * FH / max(face['fh'], 1)
     else:
         s = 1.0
-    s = max(s, FW / W, FH / H)
-    if face:
+    s = max(s, FW / max(W, 1), FH / max(H, 1))
+    if face and mode != 'full':
         cx, cy = face['cx'], face['cy'] + (0.5 - vpos) * FH / s
     else:
         cx, cy = W / 2, H / 2
@@ -833,10 +835,20 @@ def auto_crop(W, H, face, FW, FH, mode='native', frac=0.5, vpos=0.5):
 
 
 def clamp_crop(W, H, FW, FH, c):
-    s = max(c['s'], FW / W, FH / H)
+    if 's' not in c and ('w' in c or 'h' in c):
+        bw = max(1.0, float(c.get('w') or FW))
+        bh = max(1.0, float(c.get('h') or FH))
+        cx0 = float(c.get('x', 0.0)) + bw * 0.5
+        cy0 = float(c.get('y', 0.0)) + bh * 0.5
+        s0 = min(FW / bw, FH / bh)
+    else:
+        cx0 = float(c.get('cx', W * 0.5))
+        cy0 = float(c.get('cy', H * 0.5))
+        s0 = float(c.get('s', 1.0))
+    s = max(s0, FW / max(W, 1), FH / max(H, 1))
     w, h = FW / s, FH / s
-    cx = min(max(c['cx'], w / 2), W - w / 2)
-    cy = min(max(c['cy'], h / 2), H - h / 2)
+    cx = min(max(cx0, w / 2), W - w / 2)
+    cy = min(max(cy0, h / 2), H - h / 2)
     return dict(cx=cx, cy=cy, s=s)
 
 
@@ -847,6 +859,59 @@ def do_crop(im, c, FW, FH):
         x0, y0 = int(round(box[0])), int(round(box[1]))
         return im.crop((x0, y0, x0 + FW, y0 + FH))
     return im.resize((FW, FH), Image.LANCZOS, box=box)
+
+
+def clamp_free_crop(W, H, c, fw=None, fh=None):
+    """자유 크기 자르기 영역을 원본 픽셀 범위 (0..W, 0..H) 안으로 보정."""
+    min_w = min(16.0, float(max(W, 1)))
+    min_h = min(16.0, float(max(H, 1)))
+    if c and ('w' in c or 'h' in c):
+        w = min(float(W), max(min_w, float(c.get('w') or fw or W)))
+        h = min(float(H), max(min_h, float(c.get('h') or fh or H)))
+        x = min(max(0.0, float(c.get('x', (W - w) * 0.5))), float(W) - w)
+        y = min(max(0.0, float(c.get('y', (H - h) * 0.5))), float(H) - h)
+    elif c and 's' in c:
+        bw = float(fw or W)
+        bh = float(fh or H)
+        s = max(float(c['s']), bw / max(W, 1), bh / max(H, 1))
+        w = min(float(W), max(min_w, bw / s))
+        h = min(float(H), max(min_h, bh / s))
+        x = min(max(0.0, float(c.get('cx', W * 0.5)) - w * 0.5), float(W) - w)
+        y = min(max(0.0, float(c.get('cy', H * 0.5)) - h * 0.5), float(H) - h)
+    else:
+        w, h, x, y = float(W), float(H), 0.0, 0.0
+    return dict(free=True, x=x, y=y, w=w, h=h)
+
+
+def auto_free_crop(W, H, face, fw=None, fh=None, mode='full', frac=0.5, vpos=0.5):
+    """자유 크기 모드의 초기 자르기 영역 (기본 full: 이미지 전체)."""
+    if mode == 'full':
+        return dict(free=True, x=0.0, y=0.0, w=float(W), h=float(H))
+    min_w = min(16.0, float(max(W, 1)))
+    min_h = min(16.0, float(max(H, 1)))
+    if mode == 'face' and face:
+        h = min(float(H), max(min_h, float(face['fh']) / max(float(frac or 0.5), 0.1)))
+        asp = (float(fw) / float(fh)) if (fw and fh) else (float(W) / max(float(H), 1.0))
+        w = min(float(W), max(min_w, h * asp))
+        cx = float(face['cx'])
+        cy = float(face['cy']) + (0.5 - float(vpos)) * h
+        return clamp_free_crop(W, H, dict(x=cx - w * 0.5, y=cy - h * 0.5, w=w, h=h))
+    w = min(float(W), max(min_w, float(fw or W)))
+    h = min(float(H), max(min_h, float(fh or H)))
+    cx = float(face['cx']) if face else W * 0.5
+    cy = (float(face['cy']) + (0.5 - float(vpos)) * h) if face else H * 0.5
+    return clamp_free_crop(W, H, dict(x=cx - w * 0.5, y=cy - h * 0.5, w=w, h=h))
+
+
+def do_free_crop(im, c):
+    """강제 리사이즈 없이 지정한 원본 픽셀 사각형 그대로 자르기."""
+    W, H = im.size
+    cb = clamp_free_crop(W, H, c)
+    x0 = max(0, min(W - 1, int(round(cb['x']))))
+    y0 = max(0, min(H - 1, int(round(cb['y']))))
+    rw = max(1, min(W - x0, int(round(cb['w']))))
+    rh = max(1, min(H - y0, int(round(cb['h']))))
+    return im.crop((x0, y0, x0 + rw, y0 + rh))
 
 
 # ------------------------------------------------------------------ 이름 정리

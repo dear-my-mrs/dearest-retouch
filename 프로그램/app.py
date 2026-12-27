@@ -97,6 +97,9 @@ class Api:
         self._deform_cache = OrderedDict()
         self._deform_lock = threading.Lock()
         self._df_gen = 0
+        self._filter_cache = OrderedDict()
+        self._filter_lock = threading.Lock()
+        self._flt_gen = 0
         self._cull_move_log = []         # [[orig_path, moved_path], ...]
         self._lock = threading.RLock()
         self._prev_lock = threading.Lock()
@@ -239,9 +242,12 @@ class Api:
         )
 
     def ui_set(self, key, value):
-        """화면 상태(마지막 탭 · 라이트/다크 · 사이드바 접힘) 저장.
+        """화면 상태(마지막 탭 · 라이트/다크 · 사이드바 접힘 · 한장 편집 옵션) 저장.
         WebView2 가 개인 모드로 떠서 localStorage 는 앱을 껐다 켜면 지워지므로 설정.json 에 둔다."""
-        if key not in ('last_tab', 'theme', 'sb_collapsed', 'df_fill_mode'):
+        if key not in (
+            'last_tab', 'theme', 'sb_collapsed', 'df_fill_mode', 'df_iris_fill',
+            'flt_lock', 'flt_preset', 'flt_params', 'flt_view',
+        ):
             return False
         ui = self._settings.setdefault('ui', {})
         if ui.get(key) != value:
@@ -298,8 +304,9 @@ class Api:
         return self._edits['excluded']
 
     def save_last(self, data):
-        self._settings['last'] = data
-        self._write_settings()
+        if isinstance(data, dict):
+            self._settings.setdefault('last', {}).update(data)
+            self._write_settings()
 
     def save_preset(self, name, params, fx=None):
         name = (name or '').strip()
@@ -2332,6 +2339,114 @@ class Api:
             _log_error('통합 체형·얼굴 변형', e)
             return dict(ok=False, why=str(e))
 
+    def studio_filter_run(self, path, params=None, quality='preview', base_data_url=None):
+        """통합 한장 편집기 > 필터(색감 프리셋 · 세부 톤/빛/필름 효과):
+        quality='fast'(슬라이더 드래그 760px 즉시 미리보기) / 'preview'(1600px 선명 미리보기) / 'bake'(원본 해상도 무손실 PNG)."""
+        import hashlib
+        if not path or not os.path.isfile(path):
+            return dict(ok=False, why='대상 이미지를 찾을 수 없어요')
+        p = core.clean_params(params or {})
+        is_fast = (quality == 'fast')
+        is_bake = (quality == 'bake')
+        if not is_fast:
+            self._flt_gen += 1
+        my_gen = self._flt_gen
+
+        try:
+            if base_data_url and ',' in str(base_data_url):
+                bsig = 'b64:' + hashlib.md5(str(base_data_url).encode('ascii', 'ignore')).hexdigest()
+            else:
+                st = os.stat(path)
+                bsig = f'disk:{st.st_mtime_ns}:{st.st_size}'
+            ckey = (path, bsig)
+
+            with self._filter_lock:
+                if is_fast and my_gen != self._flt_gen:
+                    return dict(ok=True, stale=True)
+                if ckey not in self._filter_cache:
+                    im_full = self._decode_data_url_rgb(base_data_url)
+                    if im_full is None:
+                        with Image.open(path) as raw_im:
+                            im_full = ImageOps.exif_transpose(raw_im).convert('RGB')
+                    W0, H0 = im_full.size
+                    pw = min(W0, PREV_W)
+                    ph = max(1, round(H0 * pw / max(W0, 1)))
+                    im_prev = im_full if pw == W0 else im_full.resize((pw, ph), Image.LANCZOS)
+                    fw = min(W0, 760)
+                    fh = max(1, round(H0 * fw / max(W0, 1)))
+                    im_fast = im_prev if fw == pw else im_prev.resize((fw, fh), Image.BILINEAR)
+                    while len(self._filter_cache) >= 3:
+                        self._filter_cache.popitem(last=False)
+                    self._filter_cache[ckey] = dict(
+                        size=(W0, H0),
+                        im_full=im_full,
+                        rgb_prev=np.asarray(im_prev, np.float32) / 255.0,
+                        rgb_fast=np.asarray(im_fast, np.float32) / 255.0,
+                    )
+                else:
+                    self._filter_cache.move_to_end(ckey)
+                c = self._filter_cache[ckey]
+
+            W0, H0 = c['size']
+            ident = core.is_identity(p) or float(p.get('mix', 1.0)) <= 1e-4
+            if is_bake:
+                out_im = c['im_full'] if ident else core.grade_pil(c['im_full'], p)
+                url = self._srv.put_pil(f'fltbake_{int(time.time() * 1000) & 0xFFFFFFF}', out_im, fmt='PNG')
+            else:
+                rgb = c['rgb_fast'] if is_fast else c['rgb_prev']
+                out_rgb = rgb if ident else core.grade(rgb, p)
+                out_im = Image.fromarray((np.clip(out_rgb, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8))
+                url = self._srv.put_pil(
+                    f'fltprev_{int(time.time() * 1000) & 0xFFFFFFF}',
+                    out_im,
+                    fmt='JPEG',
+                    quality=86 if is_fast else 93,
+                )
+            return dict(ok=True, url=url, w=W0, h=H0, identity=ident)
+        except Exception as e:
+            _log_error('한장 편집 필터', e)
+            return dict(ok=False, why=str(e))
+
+    def studio_save_new(self, path, png_data_url, suffix='_필터', recursive=True):
+        """한장 편집 작업본(필터·브러쉬 등)을 원본을 건드리지 않고 원본 옆 새 파일로 저장."""
+        import base64, io
+        if not path or not os.path.isfile(path):
+            return dict(ok=False, why='대상 이미지를 찾을 수 없어요')
+        if not png_data_url or ',' not in str(png_data_url):
+            return dict(ok=False, why='저장할 이미지 데이터가 없어요')
+        try:
+            raw_b64 = str(png_data_url).split(',', 1)[1]
+            edited = Image.open(io.BytesIO(base64.b64decode(raw_b64))).convert('RGB')
+            im0, meta = core.open_image(path)
+            im0 = ImageOps.exif_transpose(im0)
+            if edited.size != im0.size:
+                edited = edited.resize(im0.size, Image.LANCZOS)
+            if im0.mode == 'RGBA':
+                edited = edited.convert('RGBA')
+                edited.putalpha(im0.getchannel('A'))
+
+            d, name = os.path.split(path)
+            stem, ext = os.path.splitext(name)
+            sfx = str(suffix or '_편집').strip() or '_편집'
+            dst = os.path.join(d, f'{stem}{sfx}{ext}')
+            k = 2
+            while os.path.exists(dst):
+                dst = os.path.join(d, f'{stem}{sfx} ({k}){ext}')
+                k += 1
+            core.save_image(edited, dst, meta, False)
+            self._srv.invalidate_disk()
+            sources = self.rescan(recursive)
+            return dict(
+                ok=True,
+                path=dst,
+                name=os.path.basename(dst),
+                sources=sources,
+                raw_url=self._srv.url_raw(dst, 1600),
+            )
+        except Exception as e:
+            _log_error('한장 편집 새 파일 저장', e)
+            return dict(ok=False, why=str(e))
+
     def brush_apply(self, path, png_data_url):
         """포토샵 브러쉬 보정본을 원본 해상도에 저장 (이전\\브러쉬 자동 백업 + 메타데이터 유지)."""
         import base64, io, shutil
@@ -2900,6 +3015,9 @@ class Api:
     def start_crop(self, overrides, opts):
         if self._running:
             return False
+        if isinstance(opts, dict):
+            self._settings.setdefault('last', {})['crop'] = dict(opts)
+            self._write_settings()
         excl = self._excluded_set()
         jobs = []
         for s in self._sources:
@@ -2909,13 +3027,109 @@ class Api:
             return False
         self._cancel.clear()
         self._running = True
-        threading.Thread(target=self._run_crop, args=(jobs, overrides or {}, opts), daemon=True).start()
+        threading.Thread(target=self._run_crop, args=(jobs, overrides or {}, opts or {}), daemon=True).start()
         return True
+
+    def crop_one(self, path, box, opts=None, inplace=False, recursive=True):
+        """현재 보고 있는 한 장만 즉시 자르기 (새 폴더 저장 또는 원본 덮어쓰기 + 이전\\자르기 백업)."""
+        if not path or not os.path.isfile(path):
+            return dict(ok=False, why='자를 이미지를 찾을 수 없어요')
+        o = dict(opts or {})
+        self._settings.setdefault('last', {})['crop'] = o
+        self._write_settings()
+        free_mode = bool(o.get('free'))
+        FW = max(16, int(o.get('fw') or 1216))
+        FH = max(16, int(o.get('fh') or 658))
+        try:
+            im, meta = core.open_image(path)
+            im = ImageOps.exif_transpose(im)
+            W, H = im.size
+            if free_mode:
+                if box:
+                    cb = core.clamp_free_crop(W, H, box, FW, FH)
+                else:
+                    fc = self._detect_crop_face(im.convert('RGB'))
+                    cb = core.auto_free_crop(W, H, fc, FW, FH, o.get('mode', 'full'), float(o.get('frac', 0.5)), float(o.get('vpos', 0.5)))
+                out = core.do_free_crop(im, cb)
+                tag = '_자르기'
+            else:
+                if box:
+                    cb = core.clamp_crop(W, H, FW, FH, box)
+                else:
+                    fc = self._detect_crop_face(im.convert('RGB'))
+                    cb = core.auto_crop(W, H, fc, FW, FH, o.get('mode', 'native'), float(o.get('frac', 0.5)), float(o.get('vpos', 0.5)))
+                out = core.do_crop(im, cb, FW, FH)
+                tag = f'_{FW}x{FH}'
+
+            if inplace:
+                d, name = os.path.split(path)
+                bk_dir = os.path.join(d, '이전', '자르기')
+                os.makedirs(bk_dir, exist_ok=True)
+                stem, ext = os.path.splitext(name)
+                ts = time.strftime('%Y%m%d_%H%M%S')
+                bk_path = os.path.join(bk_dir, f'{stem}_{ts}{ext}')
+                if not os.path.exists(bk_path):
+                    shutil.copy2(path, bk_path)
+                tmp = path + '.crop.tmp' + ext
+                core.save_image(out, tmp, meta, False)
+                os.replace(tmp, path)
+                with self._prev_lock:
+                    self._prev.pop(path, None)
+                    self._crop_cache.pop(path, None)
+                with self._deform_lock:
+                    self._deform_cache.clear()
+                with self._filter_lock:
+                    self._filter_cache.clear()
+                self._srv.invalidate_disk()
+                if path in (self._edits.get('crop_ov') or {}):
+                    self._edits['crop_ov'].pop(path, None)
+                    self._write_edits()
+                return dict(
+                    ok=True,
+                    inplace=True,
+                    path=path,
+                    backup=bk_path,
+                    size=list(out.size),
+                    raw_url=self._srv.url_raw(path, 1600),
+                    thumb_url=self._srv.url_thumb(path, 220),
+                    sources=self.rescan(recursive),
+                )
+
+            # 현재 파일이 속한 소스 루트 찾기
+            root = None
+            norm_p = os.path.normcase(os.path.abspath(path))
+            for s in self._sources:
+                sp = s.get('path', '')
+                if not sp:
+                    continue
+                norm_s = os.path.normcase(os.path.abspath(sp))
+                if norm_p == norm_s or (os.path.isdir(sp) and norm_p.startswith(norm_s.rstrip('\\/') + os.sep)):
+                    root = sp
+                    break
+            if root and os.path.isdir(root):
+                dst = os.path.join(root.rstrip('\\/') + tag, os.path.relpath(path, root))
+            else:
+                dst = os.path.join(os.path.dirname(path).rstrip('\\/') + tag, os.path.basename(path))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            core.save_image(out, dst, meta, False)
+            return dict(
+                ok=True,
+                inplace=False,
+                dst=dst,
+                dir=os.path.dirname(dst),
+                name=os.path.basename(dst),
+                size=list(out.size),
+            )
+        except Exception as e:
+            _log_error('단일 자르기', e)
+            return dict(ok=False, why=str(e))
 
     def _run_crop(self, jobs, overrides, o):
         from concurrent.futures import ThreadPoolExecutor
-        FW, FH = int(o['fw']), int(o['fh'])
-        tag = f'_{FW}x{FH}'
+        free_mode = bool(o.get('free'))
+        FW = max(16, int(o.get('fw') or 1216))
+        FH = max(16, int(o.get('fh') or 658))
+        tag = '_자르기' if free_mode else f'_{FW}x{FH}'
         st = dict(n=0, total=len(jobs), done=0, skipped=0, failed=0, current='', eta=None, elapsed=0, errors=[], noface_files=[])
         t0 = time.time()
         lk = threading.Lock()
@@ -2927,17 +3141,31 @@ class Api:
                 return
             try:
                 im, meta = core.open_image(src)
+                im = ImageOps.exif_transpose(im)
                 W, H = im.size
                 c = overrides.get(src)
-                if c:
-                    c = core.clamp_crop(W, H, FW, FH, c)
+                if free_mode:
+                    if c:
+                        cb = core.clamp_free_crop(W, H, c, FW, FH)
+                    else:
+                        m = o.get('mode', 'full')
+                        fc = self._detect_crop_face(im.convert('RGB')) if m != 'full' else None
+                        if m == 'face' and fc is None:
+                            with lk:
+                                st['noface_files'].append(os.path.relpath(src, root if os.path.isdir(root) else os.path.dirname(root)))
+                        cb = core.auto_free_crop(W, H, fc, FW, FH, m, float(o.get('frac', 0.5)), float(o.get('vpos', 0.5)))
+                    out = core.do_free_crop(im, cb)
                 else:
-                    fc = self._detect_crop_face(im.convert('RGB'))
-                    if fc is None:
-                        with lk:
-                            st['noface_files'].append(os.path.relpath(src, root if os.path.isdir(root) else os.path.dirname(root)))
-                    c = core.auto_crop(W, H, fc, FW, FH, o.get('mode', 'native'), float(o.get('frac', 0.5)), float(o.get('vpos', 0.5)))
-                out = core.do_crop(im, c, FW, FH)
+                    if c:
+                        cb = core.clamp_crop(W, H, FW, FH, c)
+                    else:
+                        m = o.get('mode', 'native')
+                        fc = self._detect_crop_face(im.convert('RGB')) if m != 'full' else None
+                        if m == 'face' and fc is None:
+                            with lk:
+                                st['noface_files'].append(os.path.relpath(src, root if os.path.isdir(root) else os.path.dirname(root)))
+                        cb = core.auto_crop(W, H, fc, FW, FH, m, float(o.get('frac', 0.5)), float(o.get('vpos', 0.5)))
+                    out = core.do_crop(im, cb, FW, FH)
                 dst = os.path.join(root.rstrip('\\/') + tag, os.path.relpath(src, root)) if os.path.isdir(root) \
                     else os.path.join(os.path.dirname(root).rstrip('\\/') + tag, os.path.basename(src))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)

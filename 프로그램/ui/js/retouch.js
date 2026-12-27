@@ -365,6 +365,7 @@ window.RETOUCH = (() => {
     delete presetFx[name];
     if (curPreset === name) curPreset = '블루 뉴트럴';
     renderPresets();
+    if (window.FILTER && window.FILTER.syncUserPresets) window.FILTER.syncUserPresets(userPresets);
     toast(`'${name}' 프리셋을 삭제했어요`);
   }
 
@@ -514,6 +515,7 @@ window.RETOUCH = (() => {
       presetFx[n] = fxCopy;
       curPreset = n;
       renderPresets();
+      if (window.FILTER && window.FILTER.syncUserPresets) window.FILTER.syncUserPresets(userPresets);
       toast(`'${n}' 프리셋을 저장했어요`, 'good');
     };
     $('#btnResetPreset').onclick = () => { applyPreset(curPreset); toast('프리셋 기본값으로 되돌렸어요'); };
@@ -1358,6 +1360,12 @@ window.RETOUCH = (() => {
     }
   }
 
+  function syncUserPresets(nextUserPresets) {
+    userPresets = JSON.parse(JSON.stringify(nextUserPresets || {}));
+    if (!(curPreset in presets) && !(curPreset in userPresets)) curPreset = '블루 뉴트럴';
+    renderPresets();
+  }
+
   return {
     init,
     onEnter: () => { syncFolderScope(); updateBatchButton(); refreshVersion(); selectPath(APP.curPath); },
@@ -1365,6 +1373,7 @@ window.RETOUCH = (() => {
     refreshVersion,
     selectPath,
     syncFolderScope,
+    syncUserPresets,
     updateBatchButton,
     setHoldOrig,
     onKeyDown,

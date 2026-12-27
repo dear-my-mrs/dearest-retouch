@@ -14,7 +14,7 @@ window.NAI = (() => {
   let charPrompts = [];   // [{prompt, uc, x, y}]
   let refImages = [];     // [{path, name, enabled, mode, strength, fidelity}]
   let lastFocusedTa = null;
-  let fixMode = 'nai';    // 'nai' | 'deform' | 'liquify' | 'shine' | 'brush'
+  let fixMode = 'nai';    // 'nai' | 'deform' | 'liquify' | 'shine' | 'brush' | 'filter'
   let _loadedPath = null;
   let _switchingMode = false;
   let _syncingSave = false;
@@ -196,6 +196,9 @@ window.NAI = (() => {
     if ((fixMode === 'brush' || fixMode === 'shine') && window.BRUSH && window.BRUSH.getViewState) {
       return window.BRUSH.getViewState();
     }
+    if (fixMode === 'filter' && window.FILTER && window.FILTER.getViewState) {
+      return window.FILTER.getViewState();
+    }
     if (zoomer) {
       return { scale: zoomer.scale, tx: zoomer.tx, ty: zoomer.ty };
     }
@@ -210,6 +213,8 @@ window.NAI = (() => {
       window.LIQUIFY.setViewState(v);
     } else if ((m === 'brush' || m === 'shine') && window.BRUSH && window.BRUSH.setViewState) {
       window.BRUSH.setViewState(v);
+    } else if (m === 'filter' && window.FILTER && window.FILTER.setViewState) {
+      window.FILTER.setViewState(v);
     } else if (m === 'nai' && zoomer) {
       const nv = zoomNormView(v);
       zoomer.scale = nv.scale; zoomer.tx = nv.tx; zoomer.ty = nv.ty;
@@ -233,10 +238,12 @@ window.NAI = (() => {
       const brDirty = !!(window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty());
       const liqDirty = !!(window.LIQUIFY && window.LIQUIFY.isDirty && window.LIQUIFY.isDirty());
       const dfDirty = !!(window.DEFORM && window.DEFORM.isDirty && window.DEFORM.isDirty());
-      const anyDirty = brDirty || liqDirty || dfDirty || !!(activeCand && APP.curPath);
+      const fltDirty = !!(window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty());
+      const anyDirty = brDirty || liqDirty || dfDirty || fltDirty || !!(activeCand && APP.curPath);
       if ($('#btnStudioSave')) $('#btnStudioSave').disabled = !anyDirty;
       if (window.LIQUIFY && window.LIQUIFY.updateButtons) window.LIQUIFY.updateButtons(false);
       if (window.DEFORM && window.DEFORM.updateButtons) window.DEFORM.updateButtons(false);
+      if (window.FILTER && window.FILTER.updateButtons) window.FILTER.updateButtons(false);
     } finally {
       _syncingSave = false;
     }
@@ -246,7 +253,8 @@ window.NAI = (() => {
     if (!APP.curPath) return;
     const dfDirty = !!(window.DEFORM && window.DEFORM.isDirty && window.DEFORM.isDirty());
     const liqDirty = !!(window.LIQUIFY && window.LIQUIFY.isDirty && window.LIQUIFY.isDirty());
-    if (activeCand && !window.BRUSH.isDirty() && !liqDirty && !dfDirty) {
+    const fltDirty = !!(window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty());
+    if (activeCand && !window.BRUSH.isDirty() && !liqDirty && !dfDirty && !fltDirty) {
       await applyActiveCand();
       return;
     }
@@ -261,6 +269,10 @@ window.NAI = (() => {
       const ok = await window.LIQUIFY.bakeToStudioCanvas(false);
       if (!ok) return;
     }
+    if (window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty()) {
+      const okFlt = await window.FILTER.bakeToStudioCanvas(false);
+      if (!okFlt) return;
+    }
     if (window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty()) {
       await window.BRUSH.saveToOriginal();
       if (fixMode === 'liquify' && window.LIQUIFY && window.LIQUIFY.loadFromCanvas) {
@@ -268,6 +280,9 @@ window.NAI = (() => {
       }
       if (fixMode === 'deform' && window.DEFORM && window.DEFORM.refreshBaseFromStudio) {
         await window.DEFORM.refreshBaseFromStudio(true);
+      }
+      if (fixMode === 'filter' && window.FILTER && window.FILTER.refreshBaseFromStudio) {
+        await window.FILTER.refreshBaseFromStudio(false);
       }
     }
     syncStudioSaveBtn();
@@ -310,12 +325,17 @@ window.NAI = (() => {
       if (!skipSync && prevMode === 'liquify' && m !== 'liquify' && window.LIQUIFY && window.LIQUIFY.isDirty && window.LIQUIFY.isDirty()) {
         await window.LIQUIFY.bakeToStudioCanvas(false);
       }
+      // 4) 필터에서 다른 도구로 넘어갈 때 필터 결과를 원본 해상도 캔버스에 자동 합침
+      if (!skipSync && prevMode === 'filter' && m !== 'filter' && window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty()) {
+        await window.FILTER.bakeToStudioCanvas(false);
+      }
 
       fixMode = m;
       const isNai = (m === 'nai');
       const isDf = (m === 'deform');
       const isLiq = (m === 'liquify');
       const isBr = (m === 'brush' || m === 'shine');
+      const isFlt = (m === 'filter');
       const hasFile = !!APP.curPath || (isNai && !!activeCand);
 
       if ($('#naiToolDock')) $('#naiToolDock').classList.toggle('hidden', !hasFile || (isNai && !!activeCand));
@@ -323,14 +343,17 @@ window.NAI = (() => {
       if ($('#deformToolsRow')) $('#deformToolsRow').classList.toggle('hidden', !isDf);
       $('#liqToolsRow').classList.toggle('hidden', !isLiq);
       if ($('#brushToolsRow')) $('#brushToolsRow').classList.toggle('hidden', !isBr);
+      if ($('#filterToolsRow')) $('#filterToolsRow').classList.toggle('hidden', !isFlt);
       $('#naiInspBody').classList.toggle('hidden', !isNai);
       if ($('#deformInspBody')) $('#deformInspBody').classList.toggle('hidden', !isDf);
       $('#liqInspBody').classList.toggle('hidden', !isLiq);
       if ($('#brushInspBody')) $('#brushInspBody').classList.toggle('hidden', !isBr);
+      if ($('#filterInspBody')) $('#filterInspBody').classList.toggle('hidden', !isFlt);
       if ($('#naiFootBtns')) $('#naiFootBtns').classList.toggle('hidden', !isNai);
       if ($('#btnDeformSave')) $('#btnDeformSave').classList.toggle('hidden', !isDf);
       $('#btnLiqSave').classList.toggle('hidden', !isLiq);
       if ($('#btnBrushSave')) $('#btnBrushSave').classList.toggle('hidden', !isBr);
+      if ($('#filterFootBtns')) $('#filterFootBtns').classList.toggle('hidden', !isFlt);
       $('#naiCanvasBox').classList.toggle('hidden', !hasFile || !isNai);
       $('#naiZoomBar').classList.toggle('hidden', !hasFile || !isNai);
       if ($('#deformCanvasBox')) $('#deformCanvasBox').classList.toggle('hidden', !APP.curPath || !isDf);
@@ -339,11 +362,14 @@ window.NAI = (() => {
       $('#liqZoomBar').classList.toggle('hidden', !APP.curPath || !isLiq);
       if ($('#brushCanvasBox')) $('#brushCanvasBox').classList.toggle('hidden', !APP.curPath || !isBr);
       if ($('#brushZoomBar')) $('#brushZoomBar').classList.toggle('hidden', !APP.curPath || !isBr);
+      if ($('#filterCanvasBox')) $('#filterCanvasBox').classList.toggle('hidden', !APP.curPath || !isFlt);
+      if ($('#filterZoomBar')) $('#filterZoomBar').classList.toggle('hidden', !APP.curPath || !isFlt);
       if (!isNai && $('#naiBrushCursor')) $('#naiBrushCursor').style.display = 'none';
 
       if (window.DEFORM) window.DEFORM.setActive(isDf);
       if (window.LIQUIFY) window.LIQUIFY.setActive(isLiq);
       if (window.BRUSH) window.BRUSH.setActive(isBr);
+      if (window.FILTER) window.FILTER.setActive(isFlt);
 
       if (isBr && window.BRUSH) {
         if (m === 'shine') {
@@ -358,6 +384,10 @@ window.NAI = (() => {
       } else if (isDf && window.DEFORM) {
         if (!skipSync && window.DEFORM.refreshBaseFromStudio) {
           await window.DEFORM.refreshBaseFromStudio(true);
+        }
+      } else if (isFlt && window.FILTER) {
+        if (!skipSync && window.FILTER.refreshBaseFromStudio) {
+          await window.FILTER.refreshBaseFromStudio(true);
         }
       } else if (isLiq && window.LIQUIFY) {
         if (!skipSync && window.BRUSH && window.BRUSH.hasLoadedPath && window.BRUSH.hasLoadedPath(APP.curPath)) {
@@ -479,6 +509,10 @@ window.NAI = (() => {
     if (window.BRUSH) {
       window.BRUSH.init();
       if (window.BRUSH.onDirtyChange) window.BRUSH.onDirtyChange(() => syncStudioSaveBtn());
+    }
+    if (window.FILTER) {
+      window.FILTER.init(st);
+      if (window.FILTER.onDirtyChange) window.FILTER.onDirtyChange(() => syncStudioSaveBtn());
     }
     if ($('#btnStudioSave')) $('#btnStudioSave').onclick = saveAllStudioEdits;
     if ($('#btnNaiMergeStudio')) $('#btnNaiMergeStudio').onclick = () => mergeActiveCandToStudio(true);
@@ -755,13 +789,15 @@ window.NAI = (() => {
     const dfDirty = !!(window.DEFORM && window.DEFORM.isDirty && window.DEFORM.isDirty());
     const liqDirty = !!(window.LIQUIFY && window.LIQUIFY.isDirty && window.LIQUIFY.isDirty());
     const brDirty = !!(window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty());
+    const fltDirty = !!(window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty());
     const candDirty = !!activeCand;
-    if (!dfDirty && !liqDirty && !brDirty && !candDirty) return true;
+    if (!dfDirty && !liqDirty && !brDirty && !fltDirty && !candDirty) return true;
     const parts = [];
     if (candDirty) parts.push('생성 후보');
     if (dfDirty) parts.push('체형·얼굴 변형');
     if (liqDirty) parts.push('픽셀 유동화');
     if (brDirty) parts.push('브러쉬·광택 편집');
+    if (fltDirty) parts.push('필터 적용');
     return await ask('저장하지 않은 변경 사항', `저장하지 않은 ${parts.join(' · ')} 내용이 있습니다. 버리고 다른 이미지로 이동할까요?`, { okText: '버리고 이동', destructive: true });
   }
 
@@ -778,6 +814,8 @@ window.NAI = (() => {
       $('#liqZoomBar').classList.add('hidden');
       if ($('#brushCanvasBox')) $('#brushCanvasBox').classList.add('hidden');
       if ($('#brushZoomBar')) $('#brushZoomBar').classList.add('hidden');
+      if ($('#filterCanvasBox')) $('#filterCanvasBox').classList.add('hidden');
+      if ($('#filterZoomBar')) $('#filterZoomBar').classList.add('hidden');
       $('#naiFileName').textContent = '이미지 선택 없음';
       $('#naiCounter').textContent = '';
       if ($('#btnNaiChkCur')) $('#btnNaiChkCur').classList.add('hidden');
@@ -785,6 +823,7 @@ window.NAI = (() => {
       if (window.DEFORM) window.DEFORM.loadImage(null);
       if (window.LIQUIFY) window.LIQUIFY.loadImage(null);
       if (window.BRUSH) window.BRUSH.loadImage(null);
+      if (window.FILTER) window.FILTER.loadImage(null);
       syncStudioSaveBtn();
       return;
     }
@@ -792,6 +831,7 @@ window.NAI = (() => {
       const hasEdits = (window.BRUSH && window.BRUSH.isDirty && window.BRUSH.isDirty()) ||
         (window.LIQUIFY && window.LIQUIFY.isDirty && window.LIQUIFY.isDirty()) ||
         (window.DEFORM && window.DEFORM.isDirty && window.DEFORM.isDirty()) ||
+        (window.FILTER && window.FILTER.isDirty && window.FILTER.isDirty()) ||
         !!activeCand || strokes.length > 0;
       if (hasEdits) {
         APP.curPath = path;
@@ -838,6 +878,7 @@ window.NAI = (() => {
       window.BRUSH ? window.BRUSH.loadImage(path) : Promise.resolve(),
       window.LIQUIFY ? window.LIQUIFY.loadImage(path) : Promise.resolve(),
       window.DEFORM ? window.DEFORM.loadImage(path) : Promise.resolve(),
+      window.FILTER ? window.FILTER.loadImage(path) : Promise.resolve(),
     ]);
     if (selSeq !== _selectSeq) return;
     loadMetaForCurrent(false);
@@ -1154,6 +1195,7 @@ window.NAI = (() => {
     if (window.BRUSH && APP.curPath) await window.BRUSH.loadImage(APP.curPath, true);
     if (window.LIQUIFY && APP.curPath) await window.LIQUIFY.loadImage(APP.curPath, true);
     if (window.DEFORM && APP.curPath) await window.DEFORM.loadImage(APP.curPath, true);
+    if (window.FILTER && APP.curPath) await window.FILTER.loadImage(APP.curPath, true);
     await refreshFiles();
     syncStudioSaveBtn();
     toast('원본에 수정본을 저장했어요 (원본은 이전\\찐빠보정에 백업됨)', 'good');
@@ -1234,6 +1276,7 @@ window.NAI = (() => {
     if (fixMode === 'deform' && window.DEFORM && window.DEFORM.onKeyDown(e)) return;
     if (fixMode === 'liquify' && window.LIQUIFY && window.LIQUIFY.onKeyDown(e)) return;
     if ((fixMode === 'brush' || fixMode === 'shine') && window.BRUSH && window.BRUSH.onKeyDown(e)) return;
+    if (fixMode === 'filter' && window.FILTER && window.FILTER.onKeyDown(e)) return;
     if ((e.code === 'KeyP' || e.code === 'Backslash') && activeCand) { e.preventDefault(); zoomer.setHoldOrig(true); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) maskRedo(); else maskUndo(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); maskRedo(); return; }
@@ -1710,6 +1753,7 @@ window.NAI = (() => {
       if (fixMode === 'deform' && window.DEFORM) window.DEFORM.setHoldOrig(on);
       else if (fixMode === 'liquify' && window.LIQUIFY) window.LIQUIFY.setHoldOrig(on);
       else if ((fixMode === 'brush' || fixMode === 'shine') && window.BRUSH) window.BRUSH.setHoldOrig(on);
+      else if (fixMode === 'filter' && window.FILTER) window.FILTER.setHoldOrig(on);
       else if (zoomer) zoomer.setHoldOrig(on);
     },
     onKeyDown,

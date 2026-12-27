@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=285">
+<link rel="stylesheet" href="styles.css?v=286">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -71,9 +71,9 @@
       <nav class="nav-tabs" id="mainNav">
         <button class="nav-tab active" data-tab="output" data-tip="NAI 오토세이버 Direct API 다중 병렬 생성 (Ctrl+1)">출력 <span class="tab-badge out-live-badge hidden" id="outNavBadge">●</span></button>
         <button class="nav-tab" data-tab="cull" data-tip="얼굴 선별 · 오토세이버 비교 (Ctrl+2)">셀렉</button>
-        <button class="nav-tab" data-tab="nai" data-tip="부분수정 · 체형/얼굴(머리 작게·어깨·얼굴 만지기) · 픽셀 유동화 · 광택제거 · 브러쉬 통합 편집 (Ctrl+3)">한장 편집</button>
-        <button class="nav-tab" data-tab="retouch" data-tip="색감 프리셋 · 광택 · 2배 확대 (Ctrl+4)">보정</button>
-        <button class="nav-tab" data-tab="crop" data-tip="얼굴 중심 프레임 자르기 (Ctrl+5)">자르기</button>
+        <button class="nav-tab" data-tab="nai" data-tip="부분수정 · 체형/얼굴 · 픽셀 유동화 · 광택제거 · 브러쉬 · 필터 통합 편집 (Ctrl+3)">한장 편집</button>
+        <button class="nav-tab" data-tab="retouch" data-tip="색감 프리셋 · 광택 · 2배 확대 일괄 보정 (Ctrl+4)">보정</button>
+        <button class="nav-tab" data-tab="crop" data-tip="자유 크기 · 얼굴 중심 프레임 자르기 (Ctrl+5)">자르기</button>
         <button class="nav-tab" data-tab="review" data-tip="일괄 처리 전후 검수 (Ctrl+6)">검수 <span class="tab-badge hidden" id="rvBadge">0</span></button>
       </nav>
 
@@ -986,12 +986,13 @@
                 <button data-m="liquify">픽셀 유동화</button>
                 <button data-m="shine">광택제거</button>
                 <button data-m="brush">브러쉬</button>
+                <button data-m="filter">필터</button>
               </div>
               <div class="row" style="min-width:0;margin-left:auto;gap:6px;">
                 <strong id="naiFileName" style="font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">이미지 선택 없음</strong>
                 <span class="tiny" id="naiCounter" style="flex-shrink:0;"></span>
                 <button type="button" class="btn btn-sm hidden" id="btnNaiChkCur" style="flex-shrink:0;" data-tip="일괄 재생성 대상 체크/해제 (C · Shift+C 다음 장)">체크</button>
-                <button type="button" class="btn btn-primary btn-sm" id="btnStudioSave" style="flex-shrink:0;" disabled data-tip="부분수정 · 체형/얼굴 · 유동화 · 광택제거 · 브러쉬 편집 결과를 한 번에 원본 해상도로 저장 (Ctrl+S)">원본에 저장</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnStudioSave" style="flex-shrink:0;" disabled data-tip="부분수정 · 체형/얼굴 · 유동화 · 광택제거 · 브러쉬 · 필터 편집 결과를 한 번에 원본 해상도로 저장 (Ctrl+S)">원본에 저장</button>
               </div>
             </div>
 
@@ -1081,6 +1082,17 @@
                   <button class="btn btn-sm btn-ghost" id="btnBrRedo" disabled data-tip="다시실행 (Ctrl+Shift+Z)">복구</button>
                   <button class="btn btn-sm btn-ghost" id="btnBrReset" disabled>초기화</button>
                 </div>
+
+                <div class="row hidden" id="filterToolsRow">
+                  <div class="seg" id="fltViewSeg">
+                    <button class="active" data-v="after" data-tip="필터 적용 화면 보기 (\ 키로 적용 전과 비교)">필터 보기</button>
+                    <button data-v="split" data-tip="구분선을 움직여 필터 적용 전후 비교">전후 분할</button>
+                  </div>
+                  <span class="dock-sep"></span>
+                  <button class="btn btn-sm btn-ghost" id="btnFltUndo" disabled data-tip="실행취소 (Ctrl+Z)">취소</button>
+                  <button class="btn btn-sm btn-ghost" id="btnFltRedo" disabled data-tip="다시실행 (Ctrl+Shift+Z)">복구</button>
+                  <button class="btn btn-sm btn-ghost" id="btnFltReset" disabled data-tip="이 장의 필터를 적용 없음으로 되돌리기">필터 초기화</button>
+                </div>
               </div>
 
               <div class="empty-drop" id="naiEmpty">
@@ -1131,6 +1143,16 @@
                 </div>
               </div>
 
+              <div class="compare-box hidden" id="filterCanvasBox">
+                <span class="split-pill before hidden" id="fltPillBefore">적용 전</span>
+                <span class="split-pill after hidden" id="fltPillAfter">필터 적용</span>
+                <div class="compare-inner" id="filterInner">
+                  <img id="filterAfterImg" alt="">
+                  <div class="cmp-before-clip hidden" id="fltBeforeClip"><img id="filterBaseImg" alt=""></div>
+                  <div class="cmp-divider hidden" id="fltDivider"></div>
+                </div>
+              </div>
+
               <div class="stage-spinner" id="naiSpin"><span class="spin-dot"></span><span id="naiSpinTxt">NAI 생성 중…</span></div>
 
               <div class="zoom-bar hidden" id="naiZoomBar">
@@ -1167,6 +1189,15 @@
                 <button class="btn" id="brRotReset" data-tip="캔버스 회전 초기화 (R+드래그 회전 · Shift 15° 스냅)">0°</button>
                 <span class="zsep"></span>
                 <span class="muted" style="padding:0 5px;">R 회전 · Alt 스포이드 · \ 원본</span>
+              </div>
+              <div class="zoom-bar hidden" id="filterZoomBar">
+                <button class="btn" id="fltZOut">−</button>
+                <span class="muted" id="fltZPct" style="min-width:40px;text-align:center;">맞춤</span>
+                <button class="btn" id="fltZIn">+</button>
+                <button class="btn" id="fltZFit">맞춤</button>
+                <button class="btn" id="fltZ1">1:1</button>
+                <span class="zsep"></span>
+                <span class="muted" style="padding:0 5px;">Space 이동 · \ 적용 전 비교 · 슬라이더 더블클릭 초기화</span>
               </div>
             </div>
 
@@ -1601,6 +1632,33 @@
               </div>
             </div>
 
+            <div class="insp-scroll hidden" id="filterInspBody">
+              <div class="sec">
+                <div class="sec-h">
+                  <span>색감 프리셋</span>
+                  <label class="sw" style="font-size:11px;margin-left:auto;margin-right:6px;" data-tip="켜 두면 다음 장으로 넘겨도 선택한 필터를 유지합니다"><input type="checkbox" id="fltLockPreset"> 고정</label>
+                  <span class="sec-tag" id="fltPresetTag">적용 없음</span>
+                </div>
+                <div class="sec-b">
+                  <div class="preset-grid" id="fltPresetGrid"></div>
+                  <div class="sl-row" style="margin-top:8px;">
+                    <div class="sl-head">
+                      <span class="sl-lbl" data-tip="더블클릭하여 100%로 초기화">필터 강도</span>
+                      <span class="sl-val" id="vFltMix" data-tip="클릭해 직접 숫자 입력">100%</span>
+                    </div>
+                    <input type="range" id="fltMix" min="0" max="1" step="0.02" value="1">
+                  </div>
+                  <div class="row-between mt-4">
+                    <button type="button" class="linkbtn inline" id="btnFltSavePreset">+ 현재 필터 저장</button>
+                    <button type="button" class="linkbtn inline subtle" id="btnFltResetPreset">프리셋 기본값</button>
+                  </div>
+                  <button type="button" class="btn btn-sm mt-6" style="width:100%;" id="btnFltBake" disabled data-tip="현재 필터를 원본 해상도 캔버스에 합치고 브러쉬·유동화 등 다른 도구로 이어서 작업합니다">캔버스에 반영 (계속 편집)</button>
+                </div>
+              </div>
+
+              <div id="fltSlidersBox"></div>
+            </div>
+
             <div class="insp-foot">
               <div id="naiFootBtns" style="display:flex;flex-direction:column;gap:7px;width:100%;">
                 <div class="row-between" style="gap:6px;">
@@ -1626,6 +1684,10 @@
               <button class="btn btn-primary btn-lg hidden" id="btnDeformSave" disabled>원본에 적용 저장</button>
               <button class="btn btn-primary btn-lg hidden" id="btnLiqSave" disabled>원본에 적용 저장</button>
               <button class="btn btn-primary btn-lg hidden" id="btnBrushSave" disabled>원본에 적용 저장</button>
+              <div id="filterFootBtns" class="hidden" style="display:flex;gap:6px;width:100%;">
+                <button type="button" class="btn btn-lg" style="flex:0.85;" id="btnFilterSaveNew" disabled data-tip="원본은 그대로 두고 필터가 적용된 새 파일로 저장">새 파일 저장</button>
+                <button type="button" class="btn btn-primary btn-lg" style="flex:1.15;" id="btnFilterSave" disabled data-tip="필터를 원본 해상도로 적용해 저장 (이전\브러쉬에 원본 자동 백업)">원본에 적용 저장</button>
+              </div>
             </div>
           </aside>
         </div>
@@ -1945,7 +2007,7 @@
         </div>
       </section>
 
-      <!-- ================= TAB 4: 자르기 (Apple Photos Crop 핸들 + 비율 프리셋) ================= -->
+      <!-- ================= TAB 4: 자르기 (자유 크기 8방향 핸들 + 규격/비율 프리셋) ================= -->
       <section class="tab-view" id="tab-crop">
         <div class="studio-split">
           <div class="stage-col">
@@ -1955,7 +2017,7 @@
                 <span class="tiny" id="cpCounter" style="flex-shrink:0;"></span>
                 <span class="tiny" id="cpFaceInfo" style="flex-shrink:0;"></span>
               </div>
-              <span class="tiny" style="flex-shrink:0;">프레임 끌기: 이동 · 모서리/휠: 크기 조절</span>
+              <span class="tiny" id="cpSubHint" style="flex-shrink:0;">자유 크기: 상하좌우 변·모서리 끌기 또는 빈 곳 드래그로 새로 그리기</span>
             </div>
             <div class="stage-canvas-wrap" id="cpStage">
               <div class="empty-drop" id="cpEmpty">
@@ -1963,8 +2025,8 @@
                   <div class="empty-ic-wrap">
                     <svg class="empty-svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
                   </div>
-                  <h2>얼굴 중앙 자르기</h2>
-                  <p>얼굴을 자동 인식해 원하는 규격 프레임의 중심에 맞춰 일괄 자릅니다.</p>
+                  <h2>자유 크기 · 얼굴 중앙 자르기</h2>
+                  <p>비율 제한 없이 원하는 영역만 자유롭게 자르거나, 규격 프리셋과 얼굴 자동 인식으로 일괄 자릅니다.</p>
                   <div class="acts">
                     <button class="btn btn-primary" onclick="document.getElementById('btnAddFolder').click()">폴더 선택…</button>
                     <button class="btn" onclick="document.getElementById('btnAddFiles').click()">파일 선택…</button>
@@ -1972,13 +2034,21 @@
                 </div>
               </div>
               <div class="crop-box-wrap hidden" id="cpWrap">
-                <img id="cpImg" alt="">
+                <div class="crop-img-clip">
+                  <img id="cpImg" alt="">
+                  <div class="crop-shade" id="cpShade"></div>
+                </div>
                 <div class="crop-face-dot hidden" id="cpDot"></div>
                 <div class="crop-rect" id="cpRect">
+                  <span class="cp-size-pill" id="cpSizePill"></span>
                   <span class="cp-handle nw" data-ch="nw"></span>
+                  <span class="cp-handle n" data-ch="n"></span>
                   <span class="cp-handle ne" data-ch="ne"></span>
-                  <span class="cp-handle sw" data-ch="sw"></span>
+                  <span class="cp-handle e" data-ch="e"></span>
                   <span class="cp-handle se" data-ch="se"></span>
+                  <span class="cp-handle s" data-ch="s"></span>
+                  <span class="cp-handle sw" data-ch="sw"></span>
+                  <span class="cp-handle w" data-ch="w"></span>
                 </div>
               </div>
             </div>
@@ -1989,36 +2059,49 @@
             <div class="insp-scroll">
               <div class="sec">
                 <div class="sec-h">
-                  <span>프레임 규격</span>
+                  <span>자르기 크기 · 규격</span>
                   <button type="button" class="linkbtn inline rt" id="btnCpSwapDim" data-tip="가로·세로 크기 맞바꾸기">⇄ 회전</button>
                 </div>
                 <div class="sec-b">
                   <div class="crop-preset-chips" id="cpPresetChips">
+                    <button type="button" class="cp-chip active" data-free="1">자유 크기</button>
                     <button type="button" class="cp-chip" data-w="1216" data-h="658">크랙 배너 1216×658</button>
                     <button type="button" class="cp-chip" data-w="1200" data-h="630">대표 1200×630</button>
                     <button type="button" class="cp-chip" data-w="1024" data-h="1024">1:1 정사각</button>
                     <button type="button" class="cp-chip" data-w="832" data-h="1216">세로 832×1216</button>
                     <button type="button" class="cp-chip" data-w="1216" data-h="832">가로 1216×832</button>
                   </div>
+                  <label class="set-row sw-line" style="margin-bottom:8px;">
+                    <span data-tip="끄면 상하좌우를 비율 제한 없이 자유롭게 조절하고 잘라낸 픽셀 크기 그대로 저장합니다">비율 · 출력 규격 고정</span>
+                    <input type="checkbox" class="sw-inp" id="cpLockSpec">
+                  </label>
                   <div class="row" style="gap:8px;margin-bottom:10px;">
-                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">가로 (px)</div><input type="number" id="cpFw" value="1216" min="64" max="8000"></div>
-                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">세로 (px)</div><input type="number" id="cpFh" value="658" min="64" max="8000"></div>
+                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">가로 (px)</div><input type="number" id="cpFw" value="1216" min="16" max="16000"></div>
+                    <div style="flex:1"><div class="tiny" style="margin-bottom:3px;">세로 (px)</div><input type="number" id="cpFh" value="658" min="16" max="16000"></div>
                   </div>
                   <div class="seg full" id="cpModeSeg" style="margin-bottom:8px;">
-                    <button data-m="native">원본 배율</button>
-                    <button class="active" data-m="face">얼굴 맞춤</button>
+                    <button class="active" data-m="full">전체 영역</button>
+                    <button data-m="native">지정 크기</button>
+                    <button data-m="face">얼굴 맞춤</button>
                   </div>
-                  <div class="sl-row"><div class="sl-head"><span>얼굴 비중</span><span class="sl-val" id="vCpFrac">50%</span></div><input type="range" id="cpFrac" min="0.2" max="0.85" step="0.02" value="0.5"></div>
-                  <div class="sl-row"><div class="sl-head"><span>세로 중심 위치</span><span class="sl-val" id="vCpVpos">50%</span></div><input type="range" id="cpVpos" min="0.2" max="0.8" step="0.02" value="0.5"></div>
-                  <div class="row mt-8">
-                    <button class="btn btn-sm" style="flex:1" id="btnCpAutoOne">이 장 자동 맞춤</button>
-                    <button class="btn btn-ghost btn-sm" id="btnCpAutoAll">전체 초기화</button>
+                  <div id="cpFaceSliders">
+                    <div class="sl-row"><div class="sl-head"><span>얼굴 비중</span><span class="sl-val" id="vCpFrac">50%</span></div><input type="range" id="cpFrac" min="0.2" max="0.85" step="0.02" value="0.5"></div>
+                    <div class="sl-row"><div class="sl-head"><span>세로 중심 위치</span><span class="sl-val" id="vCpVpos">50%</span></div><input type="range" id="cpVpos" min="0.2" max="0.8" step="0.02" value="0.5"></div>
+                  </div>
+                  <div class="row mt-8" style="gap:5px;">
+                    <button type="button" class="btn btn-sm" style="flex:1" id="btnCpFull" data-tip="이 장의 자르기 영역을 이미지 전체로 맞추기">전체 영역</button>
+                    <button type="button" class="btn btn-sm" style="flex:1" id="btnCpAutoOne" data-tip="이 장의 수동 조정을 풀고 기본 영역으로 되돌리기">자동 맞춤</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btnCpAutoAll" data-tip="모든 이미지의 수동 자르기 위치 초기화">초기화</button>
                   </div>
                 </div>
               </div>
             </div>
             <div class="insp-foot">
-              <div class="tiny" style="text-align:center;">원본 옆 폴더명_가로×세로 폴더에 저장됩니다</div>
+              <div class="tiny" id="cpFootNote" style="text-align:center;">원본 옆 폴더명_자르기 폴더에 잘라낸 픽셀 크기 그대로 저장됩니다</div>
+              <div class="row" style="gap:6px;width:100%;">
+                <button type="button" class="btn btn-sm" style="flex:1" id="btnCropSaveOne" disabled data-tip="지금 보고 있는 이 한 장만 잘라서 폴더에 저장">이 장만 저장</button>
+                <button type="button" class="btn btn-sm" style="flex:1" id="btnCropApplyOrig" disabled data-tip="원본은 이전\자르기에 백업하고 현재 파일에 바로 자르기 적용">원본에 적용</button>
+              </div>
               <button class="btn btn-primary btn-lg" id="btnStartCrop">일괄 자르기</button>
             </div>
           </aside>
@@ -2551,15 +2634,16 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=285"></script>
-<script src="js/output.js?v=285"></script>
-<script src="js/cull.js?v=285"></script>
-<script src="js/deform.js?v=285"></script>
-<script src="js/liquify.js?v=285"></script>
-<script src="js/brush.js?v=285"></script>
-<script src="js/nai.js?v=285"></script>
-<script src="js/retouch.js?v=285"></script>
-<script src="js/crop.js?v=285"></script>
-<script src="js/review.js?v=285"></script>
+<script src="js/core.js?v=286"></script>
+<script src="js/output.js?v=286"></script>
+<script src="js/cull.js?v=286"></script>
+<script src="js/deform.js?v=286"></script>
+<script src="js/liquify.js?v=286"></script>
+<script src="js/brush.js?v=286"></script>
+<script src="js/filter.js?v=286"></script>
+<script src="js/nai.js?v=286"></script>
+<script src="js/retouch.js?v=286"></script>
+<script src="js/crop.js?v=286"></script>
+<script src="js/review.js?v=286"></script>
 </body>
 </html>

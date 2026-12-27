@@ -1134,10 +1134,12 @@ details.sec[open] > .sec-h .chev { transform: rotate(0deg); }
 .pin-layer.fd-place .fz.soft .fz-ring, .pin-layer.fd-place .fz.soft .fz-ring-sh { opacity: 1; }
 .pin-layer.fd-place .fz.soft .fz-ring { stroke: #FF9500; }
 
-/* Apple Photos Crop Frame + Corner Resize Handles */
-.crop-box-wrap { position: relative; display: inline-block; line-height: 0; box-shadow: 0 3px 18px rgba(0, 0, 0, 0.24); border-radius: 3px; overflow: hidden; }
+/* Apple Photos Crop Frame + 8-Way Free / Preset Resize Handles */
+.crop-box-wrap { position: relative; display: inline-block; line-height: 0; cursor: crosshair; user-select: none; }
+.crop-img-clip { position: relative; overflow: hidden; border-radius: 3px; box-shadow: 0 3px 18px rgba(0, 0, 0, 0.24); }
 .crop-box-wrap img { display: block; max-width: 100%; max-height: 100%; pointer-events: none; }
-.crop-rect { position: absolute; outline: 1.5px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.54); cursor: move; }
+.crop-shade { position: absolute; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.54); }
+.crop-rect { position: absolute; outline: 1.5px solid rgba(255, 255, 255, 0.95); cursor: move; z-index: 2; }
 .crop-rect::before, .crop-rect::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent calc(33.33% - .5px), rgba(255,255,255,.32) 0 calc(33.33% + .5px), transparent 0 calc(66.66% - .5px), rgba(255,255,255,.32) 0 calc(66.66% + .5px), transparent 0);
@@ -1145,20 +1147,43 @@ details.sec[open] > .sec-h .chev { transform: rotate(0deg); }
 .crop-rect::after {
   background: linear-gradient(180deg, transparent calc(33.33% - .5px), rgba(255,255,255,.32) 0 calc(33.33% + .5px), transparent 0 calc(66.66% - .5px), rgba(255,255,255,.32) 0 calc(66.66% + .5px), transparent 0);
 }
+.cp-size-pill {
+  position: absolute; left: 8px; top: 8px; z-index: 2; pointer-events: none;
+  padding: 2px 7px; border-radius: 5px; font-size: 11px; line-height: 1.35; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: #fff; background: rgba(15, 17, 21, 0.68);
+  backdrop-filter: blur(6px); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32); white-space: nowrap;
+}
 .cp-handle {
-  position: absolute; width: 14px; height: 14px; z-index: 3;
+  position: absolute; width: 16px; height: 16px; z-index: 3;
 }
 .cp-handle::after {
-  content: ""; position: absolute; inset: 2px; border: 2.5px solid #fff;
+  content: ""; position: absolute; inset: 3px; border: 2.5px solid #fff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.55));
 }
-.cp-handle.nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.cp-handle.nw { top: -5px; left: -5px; cursor: nwse-resize; }
 .cp-handle.nw::after { border-right: 0; border-bottom: 0; }
-.cp-handle.ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.cp-handle.ne { top: -5px; right: -5px; cursor: nesw-resize; }
 .cp-handle.ne::after { border-left: 0; border-bottom: 0; }
-.cp-handle.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.cp-handle.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
 .cp-handle.sw::after { border-right: 0; border-top: 0; }
-.cp-handle.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.cp-handle.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
 .cp-handle.se::after { border-left: 0; border-top: 0; }
+.cp-handle.n, .cp-handle.s {
+  left: 50%; width: 32px; height: 14px; transform: translateX(-50%); cursor: ns-resize;
+}
+.cp-handle.n { top: -7px; }
+.cp-handle.s { bottom: -7px; }
+.cp-handle.n::after, .cp-handle.s::after {
+  inset: 5px 5px; border: 0; border-radius: 2px; background: #fff;
+}
+.cp-handle.e, .cp-handle.w {
+  top: 50%; width: 14px; height: 32px; transform: translateY(-50%); cursor: ew-resize;
+}
+.cp-handle.w { left: -7px; }
+.cp-handle.e { right: -7px; }
+.cp-handle.e::after, .cp-handle.w::after {
+  inset: 5px 5px; border: 0; border-radius: 2px; background: #fff;
+}
 
 .crop-face-dot {
   position: absolute; width: 10px; height: 10px; border-radius: 50%;
@@ -1947,7 +1972,8 @@ body.space-grabbing, body.space-grabbing * { cursor: grabbing !important; }
 .stage-canvas-wrap { container-type: size; }
 .compare-inner > img:first-of-type,
 .compare-inner > canvas.liq-canvas,
-.crop-box-wrap > img {
+.crop-box-wrap > img,
+.crop-img-clip > img {
   max-width: calc(100cqw - 48px);
   max-height: calc(100cqh - 96px);
 }

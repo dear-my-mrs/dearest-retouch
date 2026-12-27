@@ -5,7 +5,7 @@
   바꾸기 전 파일은 '이전\\<예전 버전>' 에 보관해요."""
 import os, sys, json, shutil, zipfile, tempfile, subprocess, urllib.request, time
 
-REPO = 'w7k4x9/dearest-retouch'
+REPO = 'dear-my-mrs/dearest-retouch'
 BRANCH = 'main'
 VERSION_URL = f'https://raw.githubusercontent.com/{REPO}/{BRANCH}/version.json'
 # raw 주소는 깃허브가 5분쯤 묵혀서 보여 줘요(주소 뒤에 시각을 붙여도 소용없음). 그래서 새 버전 확인은
