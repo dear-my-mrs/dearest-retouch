@@ -440,7 +440,7 @@ function findLinkedRange(valEl) {
 
 document.addEventListener('click', e => {
   const valEl = e.target.closest('.sl-val, #setCutVal');
-  if (!valEl || valEl.querySelector('input')) return;
+  if (!valEl || valEl.dataset.customEdit || valEl.querySelector('input')) return;
   const rng = findLinkedRange(valEl);
   if (!rng) return;
 

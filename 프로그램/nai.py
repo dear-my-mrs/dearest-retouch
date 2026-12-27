@@ -530,11 +530,33 @@ def _b64_png(im):
 
 _REF_CACHE = OrderedDict()
 _REF_LOCK = threading.Lock()
-VALID_REF_MODES = ('character&style', 'character', 'style', 'outfit')
+VALID_REF_MODES = (
+    'character&style',
+    'character',
+    'style',
+    'outfit',
+    'costume',
+    'character_mainoutfit',
+    'character&style_anyoutfit',
+)
 
 
-def _fit_reference_canvas(im):
-    """NovelAI Precise Reference 공식 규격(1024×1536 / 1536×1024 / 1472×1472)에 맞춰 비율 유지 패딩."""
+def _build_director_v5_buckets():
+    portrait = []
+    for h in range(4096, 1023, -64):
+        w = (1048576 // (h * 64)) * 64
+        portrait.append((w, h))
+    landscape = [(h, w) for (w, h) in reversed(portrait[:-1])]
+    return tuple(portrait + landscape)
+
+
+_DIRECTOR_V5_BUCKETS = _build_director_v5_buckets()
+
+
+def _fit_reference_canvas(im, is_v5=False):
+    """NovelAI Precise Reference 모델별 공식 규격 전처리:
+    - V5: ~1MP 64배수 종횡비 버킷(1216×832, 832×1216, 1024×1024 등)에 검은 여백 없이 중앙 맞춤(cover)
+    - V4.5: 공식 3종 규격(1024×1536 / 1536×1024 / 1472×1472)에 비율 유지 검은 여백 패딩(contain)"""
     if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
         rgba = im.convert('RGBA')
         bg = Image.new('RGBA', rgba.size, (0, 0, 0, 255))
@@ -546,13 +568,27 @@ def _fit_reference_canvas(im):
     if w <= 0 or h <= 0:
         raise ValueError('유효하지 않은 레퍼런스 이미지 크기')
     ratio = w / float(h)
-    if ratio < 0.85:
-        cw, ch = 1024, 1536
-    elif ratio > 1.18:
-        cw, ch = 1536, 1024
-    else:
-        cw, ch = 1472, 1472
 
+    if is_v5:
+        log_r = math.log(ratio)
+        bw, bh = min(
+            _DIRECTOR_V5_BUCKETS,
+            key=lambda wh: abs(log_r - math.log(wh[0] / float(wh[1]))),
+        )
+        if (w, h) == (bw, bh):
+            return rgb
+        scale = max(bw / float(w), bh / float(h))
+        sw = max(bw, int(round(w * scale)))
+        sh = max(bh, int(round(h * scale)))
+        resized = rgb if (sw, sh) == (w, h) else rgb.resize((sw, sh), Image.LANCZOS)
+        left = (sw - bw) // 2
+        top = (sh - bh) // 2
+        return resized.crop((left, top, left + bw, top + bh))
+
+    cw, ch = min(
+        ((1024, 1536), (1536, 1024), (1472, 1472)),
+        key=lambda wh: abs(wh[0] / float(wh[1]) - ratio),
+    )
     if (w, h) == (cw, ch):
         return rgb
 
@@ -565,22 +601,23 @@ def _fit_reference_canvas(im):
     return canvas
 
 
-def prepare_reference_b64(src):
-    """파일 경로 / dataURL / base64 / PIL.Image -> 공식 규격 패딩된 PNG base64 문자열 (LRU 캐시 적용)."""
+def prepare_reference_b64(src, is_v5=False):
+    """파일 경로 / dataURL / base64 / PIL.Image -> 모델별 공식 규격 PNG base64 문자열 (LRU 캐시 적용)."""
     if src is None:
         return None
     if isinstance(src, Image.Image):
-        return _b64_png(_fit_reference_canvas(ImageOps.exif_transpose(src)))
+        return _b64_png(_fit_reference_canvas(ImageOps.exif_transpose(src), is_v5=is_v5))
 
     s = str(src).strip()
     if not s:
         return None
+    vtag = 'v5' if is_v5 else 'v45'
 
     # 1) 로컬 파일 경로
     if len(s) < 1024 and not s.startswith('data:') and os.path.isfile(s):
         norm_p = os.path.normpath(s)
         st = os.stat(norm_p)
-        ckey = ('file', os.path.normcase(norm_p), st.st_mtime_ns, st.st_size)
+        ckey = ('file', vtag, os.path.normcase(norm_p), st.st_mtime_ns, st.st_size)
         with _REF_LOCK:
             hit = _REF_CACHE.get(ckey)
             if hit:
@@ -588,7 +625,7 @@ def prepare_reference_b64(src):
                 return hit
         with Image.open(norm_p) as raw_im:
             im = ImageOps.exif_transpose(raw_im)
-            b64 = _b64_png(_fit_reference_canvas(im))
+            b64 = _b64_png(_fit_reference_canvas(im, is_v5=is_v5))
         with _REF_LOCK:
             _REF_CACHE[ckey] = b64
             while len(_REF_CACHE) > 24:
@@ -597,7 +634,7 @@ def prepare_reference_b64(src):
 
     # 2) data:image/...;base64,... 또는 순수 base64 문자열
     raw_b64 = s.split(',', 1)[1].strip() if (s.startswith('data:') and ',' in s) else s
-    ckey = ('b64', hashlib.md5(raw_b64.encode('ascii', 'ignore')).hexdigest())
+    ckey = ('b64', vtag, hashlib.md5(raw_b64.encode('ascii', 'ignore')).hexdigest())
     with _REF_LOCK:
         hit = _REF_CACHE.get(ckey)
         if hit:
@@ -606,7 +643,7 @@ def prepare_reference_b64(src):
     raw_bytes = base64.b64decode(raw_b64)
     with Image.open(io.BytesIO(raw_bytes)) as raw_im:
         im = ImageOps.exif_transpose(raw_im)
-        b64 = _b64_png(_fit_reference_canvas(im))
+        b64 = _b64_png(_fit_reference_canvas(im, is_v5=is_v5))
     with _REF_LOCK:
         _REF_CACHE[ckey] = b64
         while len(_REF_CACHE) > 24:
@@ -615,15 +652,25 @@ def prepare_reference_b64(src):
 
 
 def apply_director_references(params, references, api_model='nai-diffusion-5-full'):
-    """NovelAI Precise Reference (캐릭터/화풍/의상 레퍼런스) 5종 병렬 배열을 params에 주입.
+    """NovelAI Precise Reference (V5 / V4.5 모델별 공식 스펙 분기) 5종 병렬 배열을 params에 주입.
+    - V5 (Effort High / Curated, 비인페인트): character&style / character&style_anyoutfit / character /
+      character_mainoutfit / style / costume(의상), 강도 -5~5, secondary_strength=0 고정
+    - V4.5 (인페인트 포함): character&style / character / style (의상은 공식 클라이언트와 동일하게 건너뜀),
+      강도 0~1, 충실도(Fidelity) -> secondary_strength = 1 - fidelity
+    - V4.0 / V3 / V5 Medium / V5 Inpainting: Precise Reference 미지원 -> 0 반환
     반환: 실제 주입된 레퍼런스 이미지 개수 (0이면 미적용)."""
     if not references or not isinstance(references, (list, tuple)):
         return 0
-    mod = str(api_model or '').lower()
-    if mod.startswith('nai-diffusion-3') or mod.startswith('nai-diffusion-furry-3'):
+    mod = str(api_model or '').strip().lower()
+    is_v5 = (
+        mod.startswith('nai-diffusion-5')
+        and not mod.endswith('-medium')
+        and not mod.endswith('-inpainting')
+    )
+    is_v45 = mod.startswith('nai-diffusion-4-5')
+    if not (is_v5 or is_v45):
         return 0
-    is_v5 = mod.startswith('nai-diffusion-5')
-    max_refs = 8 if is_v5 else 6
+    max_refs = 16
 
     imgs = []
     descs = []
@@ -641,36 +688,74 @@ def apply_director_references(params, references, api_model='nai-diffusion-5-ful
         src = ref.get('path') or ref.get('dataUrl') or ref.get('b64') or ref.get('image')
         if not src:
             continue
+
+        raw_mode = str(ref.get('mode') or 'character&style').strip().lower()
+        keep_raw = ref.get('keepOutfit')
+        if keep_raw is None:
+            keep_raw = ref.get('preferSameOutfit')
+
+        if raw_mode == 'character_mainoutfit':
+            base_kind = 'character'
+            keep_outfit = True if keep_raw is None else bool(keep_raw)
+        elif raw_mode == 'character&style_anyoutfit':
+            base_kind = 'character&style'
+            keep_outfit = False if keep_raw is None else bool(keep_raw)
+        elif raw_mode in ('outfit', 'costume'):
+            base_kind = 'costume'
+            keep_outfit = False
+        elif raw_mode == 'character':
+            base_kind = 'character'
+            keep_outfit = bool(keep_raw) if keep_raw is not None else False
+        elif raw_mode == 'style':
+            base_kind = 'style'
+            keep_outfit = False
+        else:
+            base_kind = 'character&style'
+            keep_outfit = bool(keep_raw) if keep_raw is not None else True
+
+        if is_v5:
+            if base_kind == 'costume':
+                wire_mode = 'costume'
+            elif base_kind == 'style':
+                wire_mode = 'style'
+            elif base_kind == 'character':
+                wire_mode = 'character_mainoutfit' if keep_outfit else 'character'
+            else:
+                wire_mode = 'character&style' if keep_outfit else 'character&style_anyoutfit'
+        else:
+            # V4.5는 의상(costume) 레퍼런스를 지원하지 않으므로 공식 클라이언트와 동일하게 건너뜀
+            if base_kind == 'costume':
+                continue
+            wire_mode = base_kind
+
         try:
-            b64 = prepare_reference_b64(src)
+            b64 = prepare_reference_b64(src, is_v5=is_v5)
         except Exception:
             continue
         if not b64:
             continue
 
-        mode = str(ref.get('mode') or 'character&style').strip().lower()
-        if mode not in VALID_REF_MODES:
-            mode = 'character&style'
-        if mode == 'outfit' and not is_v5:
-            mode = 'character&style'
-
         try:
             st_val = float(ref.get('strength', 1.0) if ref.get('strength') is not None else 1.0)
         except Exception:
             st_val = 1.0
-        st_val = round(float(np.clip(st_val, 0.0, 1.0)), 2)
 
-        try:
-            fid_val = float(ref.get('fidelity', 1.0) if ref.get('fidelity') is not None else 1.0)
-        except Exception:
-            fid_val = 1.0
-        fid_val = float(np.clip(fid_val, 0.0, 1.0))
-        # UI 정확도(Fidelity 0~1) -> API secondary_strength (1 - Fidelity: 1.0일 때 0.0)
-        sec_val = round(1.0 - fid_val, 2)
+        if is_v5:
+            st_val = round(float(np.clip(st_val, -5.0, 5.0)), 2)
+            sec_val = 0.0
+        else:
+            st_val = round(float(np.clip(st_val, 0.0, 1.0)), 2)
+            try:
+                fid_val = float(ref.get('fidelity', 1.0) if ref.get('fidelity') is not None else 1.0)
+            except Exception:
+                fid_val = 1.0
+            fid_val = float(np.clip(fid_val, 0.0, 1.0))
+            # V4.5 UI 충실도(Fidelity 0~1) -> API secondary_strength (1 - Fidelity: 1.0일 때 0.0)
+            sec_val = round(1.0 - fid_val, 2)
 
         imgs.append(b64)
         descs.append({
-            'caption': {'base_caption': mode, 'char_captions': []},
+            'caption': {'base_caption': wire_mode, 'char_captions': []},
             'legacy_uc': False,
         })
         info_ext.append(1)
@@ -1105,7 +1190,7 @@ def run_fix(
             # NAI V4/V4.5/V5 infill은 params['img2img'] 객체를 같이 넘겨야 강도(<1.0)가 실제로 먹음
             params['img2img'] = dict(strength=strength_f, color_correct=True)
 
-    apply_director_references(params, references, api_model=m_info['id'])
+    apply_director_references(params, references, api_model=api_model)
 
     payload = dict(
         input=prompt_s,

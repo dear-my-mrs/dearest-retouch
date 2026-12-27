@@ -1,12 +1,18 @@
 /* ⓪ 출력 (NAI 오토세이버 v1.22.2 Direct API 통합 + 다중 API 동시 병렬 생성 스튜디오) */
 window.NAI_REFS = (() => {
-  const MODES = [
+  const MODES_V5 = [
     { id: 'character&style', label: '캐릭터 + 화풍' },
     { id: 'character', label: '캐릭터만' },
     { id: 'style', label: '화풍만' },
-    { id: 'outfit', label: '의상 (V5)' },
+    { id: 'outfit', label: '의상만' },
   ];
-  const VALID_MODE_SET = new Set(MODES.map(m => m.id));
+  const MODES_V45 = [
+    { id: 'character&style', label: '캐릭터 + 화풍' },
+    { id: 'character', label: '캐릭터만' },
+    { id: 'style', label: '화풍만' },
+  ];
+  const MODES = MODES_V5;
+  const MAX_REFS = 16;
   const thumbCache = new Map();
 
   function escHtml(v) {
@@ -24,6 +30,126 @@ window.NAI_REFS = (() => {
     return Math.round(Math.max(lo, Math.min(hi, n)) * 100) / 100;
   }
 
+  // 공식 NovelAI V5 슬라이더 트랙: 0 ~ 5 범위에서 트랙 정중앙(50% = 40/80)이 1.00
+  function v5StrengthToTick(st) {
+    const n = Number(st);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    if (n <= 1) return Math.round(n * 40);
+    return Math.min(80, Math.round(40 + (n - 1) * 10));
+  }
+  function v5TickToStrength(tick) {
+    const t = Math.max(0, Math.min(80, Number(tick) || 0));
+    if (t <= 40) return Math.round((t / 40) * 20) / 20;       // 좌측 절반: 0.00 ~ 1.00 (0.05 간격)
+    return Math.round((1 + (t - 40) * 0.1) * 100) / 100;      // 우측 절반: 1.00 ~ 5.00 (0.10 간격)
+  }
+
+  function resolveModelSpec(modelId, effort = '', extra = {}) {
+    const raw = String(modelId || 'nai-diffusion-5-full').trim().toLowerCase();
+    const eff = String(effort || '').trim().toLowerCase();
+    const isInpaintMask = Boolean(extra && extra.hasInpaintMask);
+
+    let family = 'v5';
+    const isMedium = eff === 'medium' || raw.endsWith('-medium') || raw === '5_med' || raw === 'v5_med';
+    if (raw.startsWith('nai-diffusion-3') || raw.startsWith('nai-diffusion-furry-3') || raw === '3' || raw === 'v3') {
+      family = 'v3';
+    } else if (raw.startsWith('nai-diffusion-4-5') || raw === '4.5' || raw === 'v4.5' || raw === '4.5c' || raw === '4-5') {
+      family = 'v4.5';
+    } else if (raw.startsWith('nai-diffusion-4') || raw === '4' || raw === 'v4' || raw === '4c') {
+      family = 'v4';
+    }
+
+    if (family === 'v5') {
+      if (isMedium) {
+        return {
+          family: 'v5',
+          supported: false,
+          badgeText: 'V5 Medium (미지원)',
+          warnText: '⚠ V5 Effort Medium은 레퍼런스 이미지를 지원하지 않습니다. Effort High 또는 V5 Curated에서 적용됩니다.',
+          hasOutfit: true,
+          hasKeepOutfit: true,
+          hasFidelity: false,
+          strengthMax: 5.0,
+          maxCount: MAX_REFS,
+        };
+      }
+      if (isInpaintMask) {
+        return {
+          family: 'v5',
+          supported: false,
+          badgeText: 'V5 인페인트 (미지원)',
+          warnText: '⚠ V5는 마스크 부분 인페인트에 레퍼런스를 지원하지 않습니다. (마스크를 지워 전체 i2i/새로 뽑기로 쓰거나 V4.5로 전환해 주세요)',
+          hasOutfit: true,
+          hasKeepOutfit: true,
+          hasFidelity: false,
+          strengthMax: 5.0,
+          maxCount: MAX_REFS,
+        };
+      }
+      return {
+        family: 'v5',
+        supported: true,
+        badgeText: 'V5 전용 (강도 0~5 · 의상)',
+        warnText: '',
+        hasOutfit: true,
+        hasKeepOutfit: true,
+        hasFidelity: false,
+        strengthMax: 5.0,
+        maxCount: MAX_REFS,
+      };
+    }
+
+    if (family === 'v4.5') {
+      return {
+        family: 'v4.5',
+        supported: true,
+        badgeText: 'V4.5 전용 (강도 · 충실도)',
+        warnText: '',
+        hasOutfit: false,
+        hasKeepOutfit: false,
+        hasFidelity: true,
+        strengthMax: 1.0,
+        maxCount: MAX_REFS,
+      };
+    }
+
+    const vName = family === 'v3' ? 'V3' : 'V4.0';
+    return {
+      family,
+      supported: false,
+      badgeText: `${vName} (미지원)`,
+      warnText: `⚠ ${vName} 모델은 Precise Reference(레퍼런스 이미지)를 지원하지 않아 생성 시 적용되지 않습니다. (V4.5 · V5 전용)`,
+      hasOutfit: false,
+      hasKeepOutfit: false,
+      hasFidelity: false,
+      strengthMax: 1.0,
+      maxCount: MAX_REFS,
+    };
+  }
+
+  function parseModeAndKeep(r) {
+    const modeRaw = String((r && r.mode) || 'character&style').trim().toLowerCase();
+    const keepExplicit = (r && typeof r.keepOutfit === 'boolean')
+      ? r.keepOutfit
+      : ((r && typeof r.preferSameOutfit === 'boolean') ? r.preferSameOutfit : null);
+
+    if (modeRaw === 'character_mainoutfit') {
+      return { mode: 'character', keepOutfit: keepExplicit !== null ? keepExplicit : true };
+    }
+    if (modeRaw === 'character&style_anyoutfit') {
+      return { mode: 'character&style', keepOutfit: keepExplicit !== null ? keepExplicit : false };
+    }
+    if (modeRaw === 'outfit' || modeRaw === 'costume') {
+      return { mode: 'outfit', keepOutfit: false };
+    }
+    if (modeRaw === 'character') {
+      return { mode: 'character', keepOutfit: keepExplicit !== null ? keepExplicit : false };
+    }
+    if (modeRaw === 'style') {
+      return { mode: 'style', keepOutfit: false };
+    }
+    return { mode: 'character&style', keepOutfit: keepExplicit !== null ? keepExplicit : true };
+  }
+
   function normalizeEntry(r) {
     if (!r) return null;
     if (typeof r === 'string') {
@@ -34,6 +160,7 @@ window.NAI_REFS = (() => {
         name: p.split(/[\\/]/).pop() || '레퍼런스',
         enabled: true,
         mode: 'character&style',
+        keepOutfit: true,
         strength: 1.0,
         fidelity: 1.0,
       };
@@ -44,13 +171,14 @@ window.NAI_REFS = (() => {
     const b64 = !path && !dataUrl && r.b64 ? String(r.b64) : '';
     if (!path && !dataUrl && !b64) return null;
     if (path && r.thumb) thumbCache.set(path, r.thumb);
-    const modeRaw = String(r.mode || 'character&style').trim().toLowerCase();
+    const mk = parseModeAndKeep(r);
     const out = {
       path,
       name: String(r.name || (path ? path.split(/[\\/]/).pop() : '레퍼런스')).trim() || '레퍼런스',
       enabled: r.enabled !== false,
-      mode: VALID_MODE_SET.has(modeRaw) ? modeRaw : 'character&style',
-      strength: clampNum(r.strength, 0.05, 1.0, 1.0),
+      mode: mk.mode,
+      keepOutfit: mk.keepOutfit,
+      strength: clampNum(r.strength, -5.0, 5.0, 1.0),
       fidelity: clampNum(r.fidelity, 0.0, 1.0, 1.0),
     };
     if (dataUrl) out.dataUrl = dataUrl;
@@ -60,7 +188,7 @@ window.NAI_REFS = (() => {
     return out;
   }
 
-  function normalizeList(arr, maxCount = 8) {
+  function normalizeList(arr, maxCount = MAX_REFS) {
     if (!Array.isArray(arr)) return [];
     const out = [];
     for (const raw of arr) {
@@ -71,10 +199,25 @@ window.NAI_REFS = (() => {
     return out;
   }
 
-  function normalizeInPlace(arr, maxCount = 8) {
+  // 배열 참조와 기존 항목 객체 참조를 그대로 유지해 화면에 바인딩된 DOM 핸들러가 끊기지 않게 함
+  function normalizeInPlace(arr, maxCount = MAX_REFS) {
     if (!Array.isArray(arr)) return [];
-    const norm = normalizeList(arr, maxCount);
-    arr.splice(0, arr.length, ...norm);
+    let writeIdx = 0;
+    for (let i = 0; i < arr.length && writeIdx < maxCount; i++) {
+      const raw = arr[i];
+      const norm = normalizeEntry(raw);
+      if (!norm) continue;
+      if (raw && typeof raw === 'object') {
+        Object.keys(raw).forEach(k => {
+          if (!(k in norm)) delete raw[k];
+        });
+        Object.assign(raw, norm);
+        arr[writeIdx++] = raw;
+      } else {
+        arr[writeIdx++] = norm;
+      }
+    }
+    arr.length = writeIdx;
     return arr;
   }
 
@@ -101,7 +244,7 @@ window.NAI_REFS = (() => {
     }
   }
 
-  function addPathsTo(targetArr, items, maxCount = 8) {
+  function addPathsTo(targetArr, items, maxCount = MAX_REFS) {
     if (!Array.isArray(targetArr) || !Array.isArray(items)) return 0;
     let added = 0;
     for (const raw of items) {
@@ -133,7 +276,7 @@ window.NAI_REFS = (() => {
     });
   }
 
-  async function ingestBlobFilesTo(targetArr, fileList, maxCount = 8) {
+  async function ingestBlobFilesTo(targetArr, fileList, maxCount = MAX_REFS) {
     if (!Array.isArray(targetArr) || !fileList) return 0;
     const files = Array.from(fileList).filter(f => f && ((f.type && f.type.startsWith('image/')) || /\.(webp|png|jpe?g|jfif|bmp)$/i.test(f.name || '')));
     if (!files.length) return 0;
@@ -153,6 +296,7 @@ window.NAI_REFS = (() => {
             thumb: dataUrl,
             enabled: true,
             mode: 'character&style',
+            keepOutfit: true,
             strength: 1.0,
             fidelity: 1.0,
           });
@@ -162,7 +306,7 @@ window.NAI_REFS = (() => {
     return addPathsTo(targetArr, items, maxCount);
   }
 
-  async function pickInto(targetArr, maxCount = 8) {
+  async function pickInto(targetArr, maxCount = MAX_REFS) {
     if (!Array.isArray(targetArr)) return 0;
     if (targetArr.length >= maxCount) {
       if (typeof toast === 'function') toast(`레퍼런스 이미지는 최대 ${maxCount}장까지 추가할 수 있어요`, 'bad');
@@ -210,17 +354,60 @@ window.NAI_REFS = (() => {
     return '';
   }
 
+  function bindRefValueEdit(valEl, getCur, minV, maxV, onApply) {
+    if (!valEl) return;
+    valEl.onclick = e => {
+      e.stopPropagation();
+      if (valEl.querySelector('input')) return;
+      const curVal = Number(getCur());
+      const origTxt = valEl.textContent;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'sl-val-edit';
+      inp.value = Number.isFinite(curVal) ? String(Math.round(curVal * 100) / 100) : '1';
+      inp.title = `${minV} ~ ${maxV} 입력 후 Enter (Esc 취소)`;
+      valEl.textContent = '';
+      valEl.appendChild(inp);
+      inp.focus();
+      inp.select();
+      let done = false;
+      const commit = apply => {
+        if (done) return;
+        done = true;
+        const raw = inp.value.trim();
+        inp.remove();
+        if (!apply || raw === '' || Number.isNaN(Number(raw))) {
+          valEl.textContent = origTxt;
+          return;
+        }
+        const next = clampNum(Number(raw), minV, maxV, 1.0);
+        onApply(next);
+      };
+      inp.onkeydown = ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); commit(true); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); commit(false); }
+      };
+      inp.onblur = () => commit(true);
+    };
+  }
+
   function renderList(container, refsArr, onChange, opts = {}) {
     if (!container) return;
     const list = Array.isArray(refsArr) ? refsArr : [];
+    const curModel = typeof opts.getModel === 'function' ? opts.getModel() : opts.model;
+    const curEffort = typeof opts.getEffort === 'function' ? opts.getEffort() : opts.effort;
+    const hasInpaintMask = typeof opts.getHasInpaintMask === 'function' ? opts.getHasInpaintMask() : Boolean(opts.hasInpaintMask);
+    const spec = resolveModelSpec(curModel, curEffort, { hasInpaintMask });
+    const isV5 = spec.family === 'v5';
+
     const dropBox = container.closest('.out-ref-subbox, #naiRefSec') || container;
     dropBox._naiRefDrop = async ({ paths, files } = {}) => {
       let added = 0;
       const imgPaths = (Array.isArray(paths) ? paths : []).filter(p => /\.(webp|png|jpe?g|jfif|bmp)$/i.test(String(p || '')));
       if (imgPaths.length) {
-        added = addPathsTo(list, imgPaths, 8);
+        added = addPathsTo(list, imgPaths, MAX_REFS);
       } else if (files && files.length) {
-        added = await ingestBlobFilesTo(list, files, 8);
+        added = await ingestBlobFilesTo(list, files, MAX_REFS);
       }
       if (added > 0) {
         renderList(container, list, onChange, opts);
@@ -241,16 +428,29 @@ window.NAI_REFS = (() => {
     }
     if (!list.length) {
       const msg = opts.inheritedText || opts.emptyText || '추가된 레퍼런스 이미지가 없습니다. 캐릭터 시트나 화풍 그림을 추가해 고정할 수 있어요.';
-      container.innerHTML = `<div class="nai-ref-empty">${escHtml(msg)}</div>`;
+      const warnHtml = spec.warnText ? `<div class="nai-ref-warn" style="margin-bottom:4px;">${escHtml(spec.warnText)}</div>` : '';
+      container.innerHTML = `${warnHtml}<div class="nai-ref-empty">${escHtml(msg)}</div>`;
       return;
     }
 
     const nOn = activeCount(list);
+    const skippedOutfitCnt = (!isV5 && spec.family === 'v4.5')
+      ? list.filter(r => r && r.enabled !== false && r.mode === 'outfit').length
+      : 0;
+    const effOn = Math.max(0, nOn - skippedOutfitCnt);
+    const verCls = !spec.supported ? 'off' : (isV5 ? 'v5' : 'v45');
+    let countTxt = nOn > 0 ? `${list.length}장 중 ${effOn}장 사용` : `${list.length}장 모두 꺼짐`;
+    if (skippedOutfitCnt > 0) countTxt += ` (의상 ${skippedOutfitCnt}장 제외)`;
+
     const head = `
       <div class="nai-ref-all">
-        <label class="sw" data-tip="레퍼런스 이미지를 한 번에 켜고 꺼요. 껐다가 다시 켜면 원래 켜져 있던 것만 켜져요"><input type="checkbox" class="sw-inp ref-all" ${nOn > 0 ? 'checked' : ''}><span>레퍼런스 사용</span></label>
-        <span class="tiny">${nOn > 0 ? `${list.length}장 중 ${nOn}장 사용` : `${list.length}장 모두 꺼짐`}</span>
-      </div>`;
+        <div class="row" style="gap:6px;flex-wrap:wrap;">
+          <label class="sw" data-tip="레퍼런스 이미지를 한 번에 켜고 꺼요. 껐다가 다시 켜면 원래 켜져 있던 것만 켜져요"><input type="checkbox" class="sw-inp ref-all" ${nOn > 0 ? 'checked' : ''}><span>레퍼런스 사용</span></label>
+          <span class="nai-ref-ver ${verCls}">${escHtml(spec.badgeText)}</span>
+        </div>
+        <span class="tiny">${escHtml(countTxt)}</span>
+      </div>
+      ${spec.warnText ? `<div class="nai-ref-warn">${escHtml(spec.warnText)}</div>` : ''}`;
 
     container.innerHTML = head + list.map((r, idx) => {
       const th = resolveImmediateThumb(r);
@@ -258,17 +458,63 @@ window.NAI_REFS = (() => {
       if (th === '__missing__') thumbInner = '<span title="원본 파일을 찾을 수 없음">없음</span>';
       else if (th) thumbInner = `<img src="${escAt(th)}" alt="">`;
 
-      const modeOpts = MODES.map(m =>
+      const on = r.enabled !== false;
+      const modeList = isV5 ? MODES_V5 : MODES_V45;
+      const isOutfitOnV45 = !isV5 && r.mode === 'outfit';
+      let modeOpts = modeList.map(m =>
         `<option value="${escAt(m.id)}" ${r.mode === m.id ? 'selected' : ''}>${escHtml(m.label)}</option>`
       ).join('');
+      if (isOutfitOnV45) {
+        modeOpts += `<option value="outfit" selected disabled>의상만 (V5 전용 · 제외됨)</option>`;
+      }
 
-      const stVal = clampNum(r.strength, 0.05, 1.0, 1.0);
-      const fdVal = clampNum(r.fidelity, 0.0, 1.0, 1.0);
-      const on = r.enabled !== false;
+      const showKeepChk = isV5 && (r.mode === 'character&style' || r.mode === 'character');
+      const keepChecked = typeof r.keepOutfit === 'boolean' ? r.keepOutfit : (r.mode === 'character&style');
+      const keepHtml = showKeepChk
+        ? `<label class="nai-ref-keep" title="켜면 레퍼런스 인물의 의상까지 유지하고, 끄면 프롬프트로 다른 옷을 입히기 쉬워집니다 (V5 Prefer same outfit)"><input type="checkbox" class="out-q-chk ref-keep" ${keepChecked ? 'checked' : ''}><span>같은 의상 유지</span></label>`
+        : '';
+      const skipNoteHtml = isOutfitOnV45
+        ? `<div class="nai-ref-skip-note">V4.5는 의상 레퍼런스를 지원하지 않아 생성 시 이 카드는 건너뜁니다.</div>`
+        : '';
 
-      // 강도 한 줄 · 충실도 한 줄. 숫자를 누르면 직접 입력(다른 막대와 같은 방식: .sl-val)
+      if (isV5) {
+        const stValV5 = clampNum(r.strength, -5.0, 5.0, 1.0);
+        const tick = v5StrengthToTick(stValV5);
+        return `
+          <div class="nai-ref-card ${on ? '' : 'is-off'} ${!spec.supported ? 'is-skipped' : ''}" data-ridx="${idx}">
+            <div class="nai-ref-head">
+              <div class="nai-ref-thumb" ${r.path ? `data-rpath="${escAt(r.path)}"` : ''}>${thumbInner}</div>
+              <div class="nai-ref-body">
+                <div class="nai-ref-top">
+                  <input type="checkbox" class="out-q-chk ref-en" ${on ? 'checked' : ''} title="이 레퍼런스 이미지 켜기/끄기">
+                  <span class="nai-ref-name" title="${escAt(r.path || r.name)}">${escHtml(r.name || `레퍼런스 ${idx + 1}`)}</span>
+                  <button type="button" class="nai-ref-del" title="레퍼런스 제거">×</button>
+                </div>
+                <div class="nai-ref-mode-row">
+                  <select class="nai-ref-mode">${modeOpts}</select>
+                  ${keepHtml}
+                </div>
+              </div>
+            </div>
+            <div class="row nai-ref-sl">
+              <span class="nai-ref-lbl" title="V5 레퍼런스 강도 0~5 (트랙 중앙=1.00 · 막대 더블클릭: 1.00 초기화 · 숫자 클릭: -5.00~5.00 입력)">강도</span>
+              <div class="nai-ref-track-wrap">
+                <input type="range" class="ref-str" min="0" max="80" step="1" value="${tick}">
+                <span class="nai-ref-mid-tick" title="중앙 1.00"></span>
+              </div>
+              <span class="sl-val nai-ref-val v-str" data-custom-edit="1" title="눌러서 숫자 직접 입력 (-5.00 ~ 5.00)">${stValV5.toFixed(2)}</span>
+            </div>
+          </div>`;
+      }
+
+      const stVal45 = clampNum(r.strength, 0.0, 1.0, 1.0);
+      const fdVal45 = clampNum(r.fidelity, 0.0, 1.0, 1.0);
+      const clampedHint = (Number(r.strength) > 1.0 || Number(r.strength) < 0.0)
+        ? ` (V5 저장값 ${Number(r.strength).toFixed(2)} → V4.5 범위 0~1로 적용)`
+        : '';
+
       return `
-        <div class="nai-ref-card ${on ? '' : 'is-off'}" data-ridx="${idx}">
+        <div class="nai-ref-card ${on ? '' : 'is-off'} ${(!spec.supported || isOutfitOnV45) ? 'is-skipped' : ''}" data-ridx="${idx}">
           <div class="nai-ref-head">
             <div class="nai-ref-thumb" ${r.path ? `data-rpath="${escAt(r.path)}"` : ''}>${thumbInner}</div>
             <div class="nai-ref-body">
@@ -277,18 +523,21 @@ window.NAI_REFS = (() => {
                 <span class="nai-ref-name" title="${escAt(r.path || r.name)}">${escHtml(r.name || `레퍼런스 ${idx + 1}`)}</span>
                 <button type="button" class="nai-ref-del" title="레퍼런스 제거">×</button>
               </div>
-              <select class="nai-ref-mode">${modeOpts}</select>
+              <div class="nai-ref-mode-row">
+                <select class="nai-ref-mode">${modeOpts}</select>
+              </div>
             </div>
           </div>
+          ${skipNoteHtml}
           <div class="row nai-ref-sl">
-            <span class="nai-ref-lbl" title="레퍼런스 반영 강도 (막대 더블클릭: 1.00)">강도</span>
-            <input type="range" class="ref-str" min="0.05" max="1" step="0.05" value="${stVal}">
-            <span class="sl-val nai-ref-val v-str" title="눌러서 숫자 입력">${stVal.toFixed(2)}</span>
+            <span class="nai-ref-lbl" title="V4.5 레퍼런스 반영 강도 0~1 (막대 더블클릭: 1.00)${escAt(clampedHint)}">강도</span>
+            <input type="range" class="ref-str" min="0" max="1" step="0.05" value="${stVal45}">
+            <span class="sl-val nai-ref-val v-str" data-custom-edit="1" title="눌러서 숫자 입력 (0.00 ~ 1.00)">${stVal45.toFixed(2)}</span>
           </div>
           <div class="row nai-ref-sl">
-            <span class="nai-ref-lbl" title="원본 디테일·의상 충실도 (막대 더블클릭: 1.00)">충실도</span>
-            <input type="range" class="ref-fid" min="0" max="1" step="0.05" value="${fdVal}">
-            <span class="sl-val nai-ref-val v-fid" title="눌러서 숫자 입력">${fdVal.toFixed(2)}</span>
+            <span class="nai-ref-lbl" title="V4.5 원본 디테일·의상 충실도 Fidelity 0~1 (막대 더블클릭: 1.00)">충실도</span>
+            <input type="range" class="ref-fid" min="0" max="1" step="0.05" value="${fdVal45}">
+            <span class="sl-val nai-ref-val v-fid" data-custom-edit="1" title="눌러서 숫자 입력 (0.00 ~ 1.00)">${fdVal45.toFixed(2)}</span>
           </div>
         </div>`;
     }).join('');
@@ -307,6 +556,7 @@ window.NAI_REFS = (() => {
 
       const chk = card.querySelector('.ref-en');
       const sel = card.querySelector('.nai-ref-mode');
+      const chkKeep = card.querySelector('.ref-keep');
       const slStr = card.querySelector('.ref-str');
       const vStr = card.querySelector('.v-str');
       const slFid = card.querySelector('.ref-fid');
@@ -319,29 +569,76 @@ window.NAI_REFS = (() => {
         rerender();
       };
       sel.onchange = () => {
-        item.mode = sel.value;
-        if (onChange) onChange();
+        const nextMode = sel.value;
+        item.mode = nextMode;
+        // 공식 NovelAI V5 기본값과 동일하게: 캐릭터+화풍은 같은 의상 유지 ON, 캐릭터만은 OFF로 시작
+        if (nextMode === 'character&style') item.keepOutfit = true;
+        else if (nextMode === 'character') item.keepOutfit = false;
+        else item.keepOutfit = false;
+        rerender();
       };
-      slStr.oninput = () => {
-        item.strength = clampNum(slStr.value, 0.05, 1.0, 1.0);
-        vStr.textContent = item.strength.toFixed(2);
-        if (window.syncRangeFill) window.syncRangeFill(slStr);
-        if (onChange) onChange();
-      };
-      slStr.ondblclick = () => {
-        slStr.value = '1';
-        slStr.dispatchEvent(new Event('input'));
-      };
-      slFid.oninput = () => {
-        item.fidelity = clampNum(slFid.value, 0.0, 1.0, 1.0);
-        vFid.textContent = item.fidelity.toFixed(2);
-        if (window.syncRangeFill) window.syncRangeFill(slFid);
-        if (onChange) onChange();
-      };
-      slFid.ondblclick = () => {
-        slFid.value = '1';
-        slFid.dispatchEvent(new Event('input'));
-      };
+      if (chkKeep) {
+        chkKeep.onchange = () => {
+          item.keepOutfit = chkKeep.checked;
+          if (onChange) onChange();
+        };
+      }
+      if (isV5) {
+        slStr.oninput = () => {
+          item.strength = v5TickToStrength(slStr.value);
+          vStr.textContent = item.strength.toFixed(2);
+          if (window.syncRangeFill) window.syncRangeFill(slStr);
+          if (onChange) onChange();
+        };
+        slStr.ondblclick = () => {
+          slStr.value = '40';
+          slStr.dispatchEvent(new Event('input'));
+        };
+        bindRefValueEdit(vStr, () => clampNum(item.strength, -5.0, 5.0, 1.0), -5.0, 5.0, next => {
+          item.strength = next;
+          vStr.textContent = next.toFixed(2);
+          slStr.value = String(v5StrengthToTick(next));
+          if (window.syncRangeFill) window.syncRangeFill(slStr);
+          if (onChange) onChange();
+        });
+      } else {
+        slStr.oninput = () => {
+          item.strength = clampNum(slStr.value, 0.0, 1.0, 1.0);
+          vStr.textContent = item.strength.toFixed(2);
+          if (window.syncRangeFill) window.syncRangeFill(slStr);
+          if (onChange) onChange();
+        };
+        slStr.ondblclick = () => {
+          slStr.value = '1';
+          slStr.dispatchEvent(new Event('input'));
+        };
+        bindRefValueEdit(vStr, () => clampNum(item.strength, 0.0, 1.0, 1.0), 0.0, 1.0, next => {
+          item.strength = next;
+          vStr.textContent = next.toFixed(2);
+          slStr.value = String(next);
+          if (window.syncRangeFill) window.syncRangeFill(slStr);
+          if (onChange) onChange();
+        });
+        if (slFid && vFid) {
+          slFid.oninput = () => {
+            item.fidelity = clampNum(slFid.value, 0.0, 1.0, 1.0);
+            vFid.textContent = item.fidelity.toFixed(2);
+            if (window.syncRangeFill) window.syncRangeFill(slFid);
+            if (onChange) onChange();
+          };
+          slFid.ondblclick = () => {
+            slFid.value = '1';
+            slFid.dispatchEvent(new Event('input'));
+          };
+          bindRefValueEdit(vFid, () => clampNum(item.fidelity, 0.0, 1.0, 1.0), 0.0, 1.0, next => {
+            item.fidelity = next;
+            vFid.textContent = next.toFixed(2);
+            slFid.value = String(next);
+            if (window.syncRangeFill) window.syncRangeFill(slFid);
+            if (onChange) onChange();
+          });
+        }
+      }
       btnDel.onclick = () => {
         list.splice(idx, 1);
         rerender();
@@ -352,7 +649,22 @@ window.NAI_REFS = (() => {
     hydrateThumbsInContainer(container, list);
   }
 
-  return { MODES, normalizeEntry, normalizeList, normalizeInPlace, activeCount, setAllEnabled, addPathsTo, ingestBlobFilesTo, pickInto, renderList };
+  return {
+    MODES,
+    MODES_V5,
+    MODES_V45,
+    MAX_REFS,
+    resolveModelSpec,
+    normalizeEntry,
+    normalizeList,
+    normalizeInPlace,
+    activeCount,
+    setAllEnabled,
+    addPathsTo,
+    ingestBlobFilesTo,
+    pickInto,
+    renderList,
+  };
 })();
 
 window.OUTPUT = (() => {
@@ -1808,7 +2120,8 @@ window.OUTPUT = (() => {
       scheduleSave();
     }, {
       clearBtn: $('#btnOutAutoClearRef'),
-      emptyText: '추가된 레퍼런스 이미지가 없습니다. [+ 레퍼런스 추가]를 누르거나 이미지를 끌어다 놓아 최대 8장(V4.5는 6장) 고정할 수 있어요.',
+      getModel: () => (st && st.auto && st.auto.model) || ($('#outAutoModel') && $('#outAutoModel').value) || 'nai-diffusion-5-full',
+      emptyText: '추가된 레퍼런스 이미지가 없습니다. [+ 레퍼런스 추가]를 누르거나 이미지를 끌어다 놓아 고정할 수 있어요.',
     });
   }
 
@@ -1885,7 +2198,10 @@ window.OUTPUT = (() => {
       el[evName] = e => {
         st.auto[key] = el.type === 'checkbox' ? el.checked : parse(e.target.value);
         if (key === 'saveName') updatePathPreviews();
-        if (key === 'model') syncAutoModelConstraints();
+        if (key === 'model') {
+          syncAutoModelConstraints();
+          renderAutoRefBar();
+        }
         if (key === 'model' || key === 'resolution' || key === 'steps') renderKeysUI();
         if (key === 'count' || key === 'model') updateAutoEtaInfo();
         if (key === 'model' || key === 'basePrompt' || key === 'baseNegativePrompt') updateAutoTokens();
@@ -1928,7 +2244,7 @@ window.OUTPUT = (() => {
       $('#btnOutAutoAddRef').onclick = async () => {
         if (!Array.isArray(st.auto.references)) st.auto.references = [];
         NAI_REFS.normalizeInPlace(st.auto.references);
-        const added = await NAI_REFS.pickInto(st.auto.references, 8);
+        const added = await NAI_REFS.pickInto(st.auto.references, 16);
         if (added > 0) {
           renderAutoRefBar();
           refreshDependentAutoRefBars();
@@ -2645,6 +2961,7 @@ window.OUTPUT = (() => {
           scheduleSave();
         }, {
           clearBtn: $('#btnCmCharClearRef'),
+          getModel: () => (st && st.queue && st.queue.options && st.queue.options.defaultModel) || (st && st.auto && st.auto.model) || 'nai-diffusion-5-full',
           emptyText: emptyHint,
         });
       };
@@ -2653,7 +2970,7 @@ window.OUTPUT = (() => {
         $('#btnCmCharAddRef').onclick = async () => {
           if (!Array.isArray(ch.references)) ch.references = [];
           NAI_REFS.normalizeInPlace(ch.references);
-          const added = await NAI_REFS.pickInto(ch.references, 8);
+          const added = await NAI_REFS.pickInto(ch.references, 16);
           if (added > 0) {
             renderCmCharRefs();
             renderCombo(false);
@@ -3303,6 +3620,10 @@ window.OUTPUT = (() => {
       const seen = new Set();
       st.queues = st.queues.map((q, i) => {
         const slot = createQueueSlot(q, i);
+        // 기존 대기열 옵션의 레퍼런스 배열·항목 객체 참조를 그대로 이어 써서 화면의 DOM 이벤트 핸들러가 끊기지 않게 유지
+        if (q && typeof q === 'object' && q.options && Array.isArray(q.options.references)) {
+          slot.options.references = NAI_REFS.normalizeInPlace(q.options.references);
+        }
         while (seen.has(slot.id)) slot.id = genId('qs');
         seen.add(slot.id);
         return slot;
@@ -3583,6 +3904,7 @@ window.OUTPUT = (() => {
     if ($('#outQUseAutoRef')) $('#outQUseAutoRef').checked = !!opts.useAutoReferences;
     NAI_REFS.renderList($('#outQRefList'), opts.references, () => scheduleSave(), {
       clearBtn: $('#btnOutQClearRef'),
+      getModel: () => opts.defaultModel || 'nai-diffusion-5-full',
       inheritedText: opts.useAutoReferences ? autoSharedRefHint(true) : '',
       emptyText: '대기열 전체 항목에 공통으로 적용할 레퍼런스 이미지가 없습니다. (개별 항목마다 따로 지정할 수도 있어요)',
     });
@@ -4155,6 +4477,8 @@ window.OUTPUT = (() => {
         scheduleSave();
       }, {
         clearBtn: $('#btnQdClearRef'),
+        getModel: () => it.model || (st && st.queue && st.queue.options && st.queue.options.defaultModel) || 'nai-diffusion-5-full',
+        getEffort: () => it.effort || '',
         emptyText: '전용 레퍼런스 없음 (대기열 공통 레퍼런스가 있으면 공통 레퍼런스를 따릅니다)',
       });
     };
@@ -4163,7 +4487,7 @@ window.OUTPUT = (() => {
       $('#btnQdAddRef').onclick = async () => {
         if (!Array.isArray(it.references)) it.references = [];
         NAI_REFS.normalizeInPlace(it.references);
-        const added = await NAI_REFS.pickInto(it.references, 8);
+        const added = await NAI_REFS.pickInto(it.references, 16);
         if (added > 0) {
           renderQdRefs();
           renderQueueList();
@@ -4199,8 +4523,8 @@ window.OUTPUT = (() => {
     $('#qdTitle').oninput = e => { it.title = e.target.value; renderQueueList(); scheduleSave(); };
     $('#qdFolder').oninput = e => { it.folderName = e.target.value; scheduleSave(); };
     $('#qdCount').oninput = e => { it.count = Math.max(1, parseInt(e.target.value, 10) || 1); renderQueueDeck(); renderQueueList(); scheduleSave(); };
-    $('#qdModel').onchange = e => { it.model = e.target.value; renderQueueList(); syncQdTokens(); scheduleSave(); };
-    $('#qdEffort').onchange = e => { it.effort = e.target.value; scheduleSave(); };
+    $('#qdModel').onchange = e => { it.model = e.target.value; renderQueueList(); syncQdTokens(); renderQdRefs(); scheduleSave(); };
+    $('#qdEffort').onchange = e => { it.effort = e.target.value; renderQdRefs(); scheduleSave(); };
     $('#qdRes').onchange = e => { it.resolution = e.target.value; renderQueueList(); scheduleSave(); };
     $('#qdSeed').oninput = e => { it.seed = e.target.value.trim() || null; scheduleSave(); };
     $('#qdSteps').oninput = e => { it.steps = e.target.value ? parseInt(e.target.value, 10) : null; renderQueueList(); scheduleSave(); };
@@ -4416,7 +4740,7 @@ window.OUTPUT = (() => {
       };
     }
     if ($('#outQLoop')) $('#outQLoop').onchange = e => { opts().loop = e.target.checked; renderQueueDeck(); renderQueueList(); scheduleSave(); };
-    if ($('#outQDefModel')) $('#outQDefModel').onchange = e => { opts().defaultModel = e.target.value; renderKeysUI(); renderQueueList(); renderQueueDetail(); scheduleSave(); };
+    if ($('#outQDefModel')) $('#outQDefModel').onchange = e => { opts().defaultModel = e.target.value; renderKeysUI(); syncQueueRefBar(); renderQueueList(); renderQueueDetail(); scheduleSave(); };
     if ($('#outQDefRes')) $('#outQDefRes').onchange = e => { opts().defaultResolution = e.target.value; renderKeysUI(); scheduleSave(); };
     if ($('#outQDefSteps')) $('#outQDefSteps').oninput = e => { opts().defaultSteps = parseInt(e.target.value, 10) || 28; renderKeysUI(); scheduleSave(); };
     if ($('#outQDefGuidance')) $('#outQDefGuidance').oninput = e => { opts().defaultGuidance = parseFloat(e.target.value) || 5.0; scheduleSave(); };
@@ -4433,7 +4757,7 @@ window.OUTPUT = (() => {
         const o = opts();
         if (!Array.isArray(o.references)) o.references = [];
         NAI_REFS.normalizeInPlace(o.references);
-        const added = await NAI_REFS.pickInto(o.references, 8);
+        const added = await NAI_REFS.pickInto(o.references, 16);
         if (added > 0) {
           syncQueueRefBar();
           scheduleSave();
@@ -4676,6 +5000,7 @@ window.OUTPUT = (() => {
     if ($('#outI2iUseAutoRef')) $('#outI2iUseAutoRef').checked = !!cfg.useAutoReferences;
     NAI_REFS.renderList($('#outI2iRefList'), cfg.references, () => scheduleSave(), {
       clearBtn: $('#btnOutI2iClearRef'),
+      getModel: () => cfg.model || ($('#outI2iModel') && $('#outI2iModel').value) || 'nai-diffusion-5-full',
       inheritedText: cfg.useAutoReferences ? autoSharedRefHint(true) : '',
       emptyText: '폴더 i2i에 공통 적용할 레퍼런스 이미지가 없습니다. (대기열 연동 시 각 항목의 레퍼런스도 자동 매칭돼요)',
     });
@@ -4879,7 +5204,7 @@ window.OUTPUT = (() => {
       $('#btnOutI2iAddRef').onclick = async () => {
         if (!Array.isArray(st.i2i.references)) st.i2i.references = [];
         NAI_REFS.normalizeInPlace(st.i2i.references);
-        const added = await NAI_REFS.pickInto(st.i2i.references, 8);
+        const added = await NAI_REFS.pickInto(st.i2i.references, 16);
         if (added > 0) {
           syncI2iRefBar();
           scheduleSave();
@@ -4944,6 +5269,20 @@ window.OUTPUT = (() => {
     syncRegenRefBar();
   }
 
+  function getRegenEffectiveModel() {
+    const items = (regenData && Array.isArray(regenData.items)) ? regenData.items : [];
+    for (const it of items) {
+      if (it && (!it.missing || !it.missing.length) && it.resolvedModel) {
+        return it.resolvedModel;
+      }
+    }
+    const mm = (st && st.regen && st.regen.modelMap) || {};
+    for (const v of Object.values(mm)) {
+      if (v && v !== 'auto') return v;
+    }
+    return (st && st.auto && st.auto.model) || 'nai-diffusion-5-full';
+  }
+
   function syncRegenRefBar() {
     const rg = st.regen = st.regen || { labels: ['pick'], chars: [] };
     if (!Array.isArray(rg.references)) rg.references = [];
@@ -4951,6 +5290,7 @@ window.OUTPUT = (() => {
     if ($('#outRegenUseAutoRef')) $('#outRegenUseAutoRef').checked = !!rg.useAutoReferences;
     NAI_REFS.renderList($('#outRegenRefList'), rg.references, () => scheduleSave(), {
       clearBtn: $('#btnOutRegenClearRef'),
+      getModel: getRegenEffectiveModel,
       inheritedText: rg.useAutoReferences ? autoSharedRefHint(true) : '',
       emptyText: '지정된 레퍼런스 없음 (비워 두면 원본 시드·태그 그대로 재생성하고, 추가하면 해당 레퍼런스를 덧입혀 재생성합니다)',
     });
@@ -5007,6 +5347,7 @@ window.OUTPUT = (() => {
       });
     }
 
+    syncRegenRefBar();
     renderRegenList();
   }
 
@@ -5126,7 +5467,7 @@ window.OUTPUT = (() => {
       $('#btnOutRegenAddRef').onclick = async () => {
         if (!Array.isArray(st.regen.references)) st.regen.references = [];
         NAI_REFS.normalizeInPlace(st.regen.references);
-        const added = await NAI_REFS.pickInto(st.regen.references, 8);
+        const added = await NAI_REFS.pickInto(st.regen.references, 16);
         if (added > 0) {
           syncRegenRefBar();
           scheduleSave();
@@ -5820,9 +6161,9 @@ window.OUTPUT = (() => {
 
     let added = 0;
     if (paths && paths.length) {
-      added = NAI_REFS.addPathsTo(targetArr, paths, 8);
+      added = NAI_REFS.addPathsTo(targetArr, paths, 16);
     } else if (files && files.length) {
-      added = await NAI_REFS.ingestBlobFilesTo(targetArr, files, 8);
+      added = await NAI_REFS.ingestBlobFilesTo(targetArr, files, 16);
     }
     if (afterAdd) afterAdd();
     scheduleSave();

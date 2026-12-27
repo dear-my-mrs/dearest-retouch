@@ -77,12 +77,20 @@ window.NAI = (() => {
     return JSON.stringify(window.NAI_REFS.normalizeList(arr));
   }
 
+  let _lastRefMaskOn = false;
+  function hasActiveInpaintMask() {
+    return Boolean(APP.curPath && Array.isArray(strokes) && strokes.some(s => s && !s.erase));
+  }
+
   function renderNaiRefImages() {
     if (!window.NAI_REFS || !$('#naiRefList')) return;
+    _lastRefMaskOn = hasActiveInpaintMask();
     window.NAI_REFS.renderList($('#naiRefList'), refImages, () => {
       saveBaseSoon();
       renderNaiPresets();
     }, {
+      getModel: () => ($('#naiModel') && $('#naiModel').value) || 'nai-diffusion-5-full',
+      getHasInpaintMask: hasActiveInpaintMask,
       emptyText: '캐릭터 시트·화풍 그림이나 [+ 현재 그림]을 추가하면 부분수정·새로 뽑기·일괄 매크로에 레퍼런스로 적용됩니다. (~5 Anlas/장)',
     });
   }
@@ -158,8 +166,8 @@ window.NAI = (() => {
     setModelValue(p.model || 'nai-diffusion-5-full');
     if (Array.isArray(p.references) && window.NAI_REFS) {
       refImages.splice(0, refImages.length, ...window.NAI_REFS.normalizeList(p.references));
-      renderNaiRefImages();
     }
+    renderNaiRefImages();
     if ($('#naiLockBase')) $('#naiLockBase').checked = true;
     saveBaseSoon();
     renderNaiPresets();
@@ -451,6 +459,7 @@ window.NAI = (() => {
         [sel, $('#rtNaiModel'), $('#liqNaiModel')].forEach(o => { if (o && o !== s) o.value = s.value; });
         saveBaseSoon();
         renderNaiPresets();
+        renderNaiRefImages();
         updateNaiTokens();
       };
     });
@@ -488,7 +497,7 @@ window.NAI = (() => {
     renderNaiRefImages();
     if ($('#btnNaiRefAdd') && window.NAI_REFS) {
       $('#btnNaiRefAdd').onclick = async () => {
-        const added = await window.NAI_REFS.pickInto(refImages, 8);
+        const added = await window.NAI_REFS.pickInto(refImages, 16);
         if (added > 0) {
           renderNaiRefImages();
           saveBaseSoon();
@@ -503,7 +512,7 @@ window.NAI = (() => {
           toast('먼저 레퍼런스로 쓸 이미지를 열어 주세요', 'bad');
           return;
         }
-        const added = window.NAI_REFS.addPathsTo(refImages, [APP.curPath], 8);
+        const added = window.NAI_REFS.addPathsTo(refImages, [APP.curPath], 16);
         renderNaiRefImages();
         saveBaseSoon();
         renderNaiPresets();
@@ -749,7 +758,10 @@ window.NAI = (() => {
       curStroke.pts.push(getPos(e));
       redrawMask();
     };
-    cv.onpointerup = () => { curStroke = null; };
+    cv.onpointerup = () => {
+      curStroke = null;
+      if (hasActiveInpaintMask() !== _lastRefMaskOn) renderNaiRefImages();
+    };
     cv.oncontextmenu = e => e.preventDefault();
     if ($('#naiBrushSize')) {
       const syncNaiSz = () => {
@@ -801,6 +813,9 @@ window.NAI = (() => {
       }
       ctx.restore();
     });
+    if (!curStroke && hasActiveInpaintMask() !== _lastRefMaskOn) {
+      renderNaiRefImages();
+    }
   }
 
   async function confirmDiscardIfDirty() {
@@ -1781,9 +1796,9 @@ window.NAI = (() => {
       if (!window.NAI_REFS) return false;
       let added = 0;
       if (Array.isArray(filesOrPaths.paths) && filesOrPaths.paths.length) {
-        added = window.NAI_REFS.addPathsTo(refImages, filesOrPaths.paths, 8);
+        added = window.NAI_REFS.addPathsTo(refImages, filesOrPaths.paths, 16);
       } else if (filesOrPaths.files && filesOrPaths.files.length) {
-        added = await window.NAI_REFS.ingestBlobFilesTo(refImages, filesOrPaths.files, 8);
+        added = await window.NAI_REFS.ingestBlobFilesTo(refImages, filesOrPaths.files, 16);
       }
       if (added > 0) {
         renderNaiRefImages();
