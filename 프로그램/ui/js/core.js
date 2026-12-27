@@ -1121,16 +1121,20 @@ $('#winClose').onclick = () => api('win_close');
    - 탭·버튼·입력 위에서는 끌기가 시작되지 않음
    - 빈 곳에서도 5px 넘게 움직여야 끌기 시작 (클릭하다 생기는 흔들림 무시) */
 APP.winMax = false;
+function setWinMaxUI(on) {
+  APP.winMax = !!on;
+  document.body.classList.toggle('win-max', APP.winMax);
+}
+window.onWinMaxChanged = setWinMaxUI;
 async function toggleWinMax() {
   const r = await api('win_max');
-  APP.winMax = !!r;
-  document.body.classList.toggle('win-max', APP.winMax);
+  setWinMaxUI(r);
 }
 $('#winMax').onclick = toggleWinMax;
 ['#mainTopbar', '#sbTopDrag'].forEach(sel => {
   const bar = $(sel);
   if (!bar) return;
-  const inert = e => !!e.target.closest('button, nav, input, select, textarea, a, label, .seg');
+  const inert = e => !!e.target.closest('button, nav, input, select, textarea, a, label, .seg, .top-left, .top-right, .top-ttl, .win-lights, .lights, .mac-menu-wrap');
   let drag = null;
   const stop = () => { drag = null; };
   bar.ondblclick = e => {
@@ -1181,20 +1185,46 @@ if ($('#btnThemeToggle')) {
   };
 }
 
-/* 창 크기 조절 그립 */
+/* 창 크기 조절 그립
+   - 최대화(APP.winMax) 상태에서는 크기 조절을 완전히 잠금 (오른쪽 스크롤바·하단 버튼을 누를 때 창 크기가 바뀌는 문제 차단)
+   - 비동기 win_size 응답 전에 마우스를 이미 뗐을 때 pointermove가 남아서 마우스만 움직여도 창이 줄어드는 경합 버그 수정
+   - 단순 클릭(4px 미만 이동)에서는 절대 크기를 바꾸지 않음 */
 $$('[data-grip]').forEach(g => {
-  g.onpointerdown = async e => {
-    const mode = g.dataset.grip;
-    const [w0, h0] = await api('win_size');
-    const x0 = e.screenX, y0 = e.screenY;
-    g.setPointerCapture(e.pointerId);
-    g.onpointermove = ev => {
-      const nw = mode.includes('r') ? w0 + (ev.screenX - x0) : w0;
-      const nh = mode.includes('b') ? h0 + (ev.screenY - y0) : h0;
-      api('win_resize', nw, nh);
-    };
-    g.onpointerup = () => { g.onpointermove = null; };
-  };
+  let gDrag = null;
+  const stopGrip = () => { gDrag = null; };
+  g.addEventListener('pointerdown', async e => {
+    if (e.button !== 0 || APP.winMax || document.body.classList.contains('win-max')) return;
+    e.preventDefault();
+    const pid = e.pointerId;
+    const state = { id: pid, mode: g.dataset.grip, x0: e.screenX, y0: e.screenY, w0: 0, h0: 0, ready: false, moved: false };
+    gDrag = state;
+    try { g.setPointerCapture(pid); } catch (_) {}
+    const sz = await api('win_size');
+    if (gDrag !== state || APP.winMax || !Array.isArray(sz)) {
+      if (gDrag === state) stopGrip();
+      return;
+    }
+    state.w0 = sz[0];
+    state.h0 = sz[1];
+    state.ready = true;
+  });
+  g.addEventListener('pointermove', ev => {
+    if (!gDrag || ev.pointerId !== gDrag.id) return;
+    if (!(ev.buttons & 1) || APP.winMax || document.body.classList.contains('win-max')) {
+      stopGrip();
+      return;
+    }
+    if (!gDrag.ready) return;
+    const dx = ev.screenX - gDrag.x0;
+    const dy = ev.screenY - gDrag.y0;
+    if (!gDrag.moved && Math.hypot(dx, dy) < 4) return;
+    gDrag.moved = true;
+    const nw = gDrag.mode.includes('r') ? gDrag.w0 + dx : gDrag.w0;
+    const nh = gDrag.mode.includes('b') ? gDrag.h0 + dy : gDrag.h0;
+    api('win_resize', nw, nh);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => g.addEventListener(t, stopGrip));
+  window.addEventListener('blur', stopGrip);
 });
 
 /* 배치 진행/완료 공용 모달 콜백 */
@@ -1408,6 +1438,7 @@ async function boot() {
   APP.perKeys = new Set(st.per_keys || []);
   APP.cropOv = st.crop_ov || {};
   APP.useGpu = !!st.use_gpu;
+  setWinMaxUI(!!st.win_max);
   const ui = st.ui || {};
   if (ui.theme === 'dark' || ui.theme === 'light') applyTheme(ui.theme);
   if (typeof ui.sb_collapsed === 'boolean') setSidebarCollapsed(ui.sb_collapsed);

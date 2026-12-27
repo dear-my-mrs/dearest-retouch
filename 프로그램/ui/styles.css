@@ -1566,9 +1566,15 @@ kbd.mac-kbd {
   font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
 
-.grip-r { position: fixed; top: 0; right: 0; bottom: 10px; width: 5px; cursor: ew-resize; z-index: 95; }
-.grip-b { position: fixed; left: 0; right: 10px; bottom: 0; height: 5px; cursor: ns-resize; z-index: 95; }
-.grip-br { position: fixed; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; z-index: 96; }
+.grip-r { position: fixed; top: 0; right: 0; bottom: 10px; width: 4px; cursor: ew-resize; z-index: 95; }
+.grip-b { position: fixed; left: 0; right: 10px; bottom: 0; height: 4px; cursor: ns-resize; z-index: 95; }
+.grip-br { position: fixed; right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; z-index: 96; }
+body.win-max .grip-r,
+body.win-max .grip-b,
+body.win-max .grip-br {
+  display: none !important;
+  pointer-events: none !important;
+}
 
 .row { display: flex; align-items: center; gap: 6px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

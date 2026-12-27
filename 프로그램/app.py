@@ -219,6 +219,7 @@ class Api:
             cull_st = dict(ok=False, profile_ok=False)
         return dict(
             version=APP_VERSION,
+            win_max=bool(self._max or self._is_os_maximized()),
             img_base=self._srv.base_url(),
             img_tok=self._srv.token,
             sources=self._sources_view(),
@@ -3388,16 +3389,33 @@ class Api:
     def win_min(self):
         self._win.minimize()
 
+    def _is_os_maximized(self):
+        if sys.platform != 'win32' or not self._win or not getattr(self._win, 'native', None):
+            return False
+        try:
+            import ctypes
+            hwnd = int(str(self._win.native.Handle.ToInt64()))
+            return bool(ctypes.windll.user32.IsZoomed(ctypes.c_void_p(hwnd)))
+        except Exception:
+            return False
+
     def win_max(self):
         if sys.platform == 'win32':
             try:
                 import ctypes
                 from ctypes import wintypes
                 u32 = ctypes.windll.user32
-                hwnd = wintypes.HWND(int(str(self._win.native.Handle.ToInt64())))
-                if self._max and getattr(self, '_prev_rect', None):
+                raw_hwnd = int(str(self._win.native.Handle.ToInt64()))
+                hwnd = wintypes.HWND(raw_hwnd)
+                if (self._max or self._is_os_maximized()) and getattr(self, '_prev_rect', None):
+                    if self._is_os_maximized():
+                        u32.ShowWindow(hwnd, 9)  # SW_RESTORE
                     x, y, w, h = self._prev_rect
                     u32.SetWindowPos(hwnd, None, x, y, w, h, 0x0014)
+                    self._max = False
+                elif self._is_os_maximized():
+                    u32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    self._max = False
                 else:
                     r = wintypes.RECT()
                     u32.GetWindowRect(hwnd, ctypes.byref(r))
@@ -3411,7 +3429,14 @@ class Api:
                     u32.GetMonitorInfoW(u32.MonitorFromWindow(hwnd, 2), ctypes.byref(mi))
                     wk = mi.rcWork
                     u32.SetWindowPos(hwnd, None, wk.left, wk.top, wk.right - wk.left, wk.bottom - wk.top, 0x0014)
-                self._max = not self._max
+                    self._max = True
+                try:
+                    pref = ctypes.c_int(1 if self._max else 2)  # 최대화 시 직각 모서리, 일반 창 시 둥근 모서리
+                    ctypes.windll.dwmapi.DwmSetWindowAttribute(raw_hwnd, 33, ctypes.byref(pref), 4)
+                except Exception:
+                    pass
+                self._settings.setdefault('ui', {})['win_max'] = self._max
+                self._write_settings()
                 return self._max
             except Exception as e:
                 _log_error('창 최대화', e)
@@ -3420,10 +3445,15 @@ class Api:
         else:
             self._win.maximize()
         self._max = not self._max
+        self._settings.setdefault('ui', {})['win_max'] = self._max
+        self._write_settings()
         return self._max
 
     def win_resize(self, w, h):
+        if self._max or self._is_os_maximized():
+            return False
         self._win.resize(int(max(1024, w)), int(max(640, h)))
+        return True
 
     def win_size(self):
         return [self._win.width, self._win.height]
@@ -3616,6 +3646,8 @@ def main():
                 _set_icon(w)
                 _round_corners(w)
                 _fit_to_screen(w)
+                if (api._settings.get('ui') or {}).get('win_max'):
+                    api.win_max()
             finally:
                 w.show()
         else:
@@ -3623,6 +3655,7 @@ def main():
             _set_icon(w)
         try:
             w.events.closing += lambda: (_note_close('창 바깥에서 닫힘'), api.flush_all())
+            w.events.resized += lambda *_: api._push('onWinMaxChanged', bool(api._max or api._is_os_maximized()))
         except Exception:
             pass
         if sys.platform == 'win32':
