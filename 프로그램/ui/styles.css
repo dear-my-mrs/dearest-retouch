@@ -2100,3 +2100,39 @@ body.space-grabbing, body.space-grabbing * { cursor: grabbing !important; }
 
 /* v2.7.2 — 확대·축소 범위를 넓히고(맞춤의 10%~3200%), 그림 둘레 회색 여백에서도 붓을 쓸 수 있게 */
 #liqCanvasBox.ring-on, #brushCanvasBox.ring-on { cursor: none; }
+
+/* ================= v2.8.2 NovelAI T5 실시간 토큰 카운터 ================= */
+.nai-tok-pill {
+  display: inline-flex; align-items: center; margin-left: auto;
+  padding: 1px 6px; border-radius: 5px; font-size: 10.5px; line-height: 1.4;
+  font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: var(--hover); color: var(--text2); flex-shrink: 0;
+}
+.nai-tok-pill.zero { opacity: 0.55; font-weight: 500; }
+.nai-tok-wrap { position: relative; width: 100%; }
+.nai-tok-pill.floating {
+  position: absolute; right: 7px; bottom: 5px; margin-left: 0;
+  pointer-events: none; background: var(--glass); border: 0.5px solid var(--line);
+  backdrop-filter: blur(6px); z-index: 2;
+}
+.nai-tok-sum {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; line-height: 1.4; font-weight: 600; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: default;
+}
+.nai-tok-sum:empty { display: none; }
+.nai-tok-sum.ok { background: var(--accent-soft); color: var(--accent); }
+.nai-tok-sum.warn { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+[data-theme="dark"] .nai-tok-sum.warn { color: #fbbf24; }
+.nai-tok-sum.over {
+  background: rgba(239, 68, 68, 0.16); color: var(--bad);
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+.out-q-tok {
+  font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--text3);
+  margin-left: 4px; flex-shrink: 0; white-space: nowrap;
+}
+.out-q-tok.warn { color: #d97706; font-weight: 600; }
+[data-theme="dark"] .out-q-tok.warn { color: #fbbf24; }
+.out-q-tok.over { color: var(--bad); font-weight: 700; }
+.out-ccard.tok-over { box-shadow: inset 0 0 0 1.5px var(--bad) !important; }

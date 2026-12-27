@@ -1736,6 +1736,27 @@ window.OUTPUT = (() => {
     }
   }
 
+  function updateAutoTokens() {
+    if (!window.NAI_TOK) return;
+    NAI_TOK.refreshAllVisibleBadges($('#tab-output [data-out-pane="auto"]') || document);
+    const el = $('#outAutoTokSum');
+    if (!el || !st || !st.auto) return;
+    const mod = st.auto.model || ($('#outAutoModel') && $('#outAutoModel').value) || 'nai-diffusion-5-full';
+    const pos = NAI_TOK.countCombined({
+      base: st.auto.basePrompt || '',
+      chars: st.auto.characters || [],
+      modelId: mod,
+      isNegative: false,
+    });
+    const neg = NAI_TOK.countCombined({
+      base: st.auto.baseNegativePrompt || '',
+      chars: st.auto.characters || [],
+      modelId: mod,
+      isNegative: true,
+    });
+    NAI_TOK.renderSummaryBadge(el, pos, neg);
+  }
+
   function syncAutoUI() {
     const a = st.auto = st.auto || {};
     if ($('#outAutoName')) $('#outAutoName').value = a.saveName || '';
@@ -1758,7 +1779,8 @@ window.OUTPUT = (() => {
     if ($('#outAutoNeg')) $('#outAutoNeg').value = a.baseNegativePrompt || '';
     syncAutoModelConstraints();
     updateAutoEtaInfo();
-    renderCharBlocks($('#outAutoCharList'), a.characters = a.characters || [], () => scheduleSave());
+    renderCharBlocks($('#outAutoCharList'), a.characters = a.characters || [], () => { updateAutoTokens(); scheduleSave(); });
+    updateAutoTokens();
     a.references = NAI_REFS.normalizeList(a.references);
     renderAutoRefBar();
   }
@@ -1866,6 +1888,7 @@ window.OUTPUT = (() => {
         if (key === 'model') syncAutoModelConstraints();
         if (key === 'model' || key === 'resolution' || key === 'steps') renderKeysUI();
         if (key === 'count' || key === 'model') updateAutoEtaInfo();
+        if (key === 'model' || key === 'basePrompt' || key === 'baseNegativePrompt') updateAutoTokens();
         scheduleSave();
       };
     };
@@ -1895,7 +1918,8 @@ window.OUTPUT = (() => {
       $('#btnOutAutoAddChar').onclick = () => {
         st.auto.characters = st.auto.characters || [];
         st.auto.characters.push({ prompt: '', uc: '', x: 0.5, y: 0.5 });
-        renderCharBlocks($('#outAutoCharList'), st.auto.characters, () => scheduleSave(), st.auto.characters.length - 1);
+        renderCharBlocks($('#outAutoCharList'), st.auto.characters, () => { updateAutoTokens(); scheduleSave(); }, st.auto.characters.length - 1);
+        updateAutoTokens();
         scheduleSave();
       };
     }
@@ -2285,6 +2309,52 @@ window.OUTPUT = (() => {
     return [...out, ...parts.slice(2)];
   }
 
+  function updateComboTokens() {
+    if (!window.NAI_TOK || !st || !st.combo) return;
+    const el = $('#outComboTokSum');
+    if (!el) return;
+    const mod = (st.queue && st.queue.options && st.queue.options.defaultModel) || (st.auto && st.auto.model) || 'nai-diffusion-5-full';
+    const limInfo = NAI_TOK.limitForModel(mod);
+    const items = expandComboToQueueItems();
+    if (!items.length) {
+      const basePos = NAI_TOK.countCombined({ base: st.combo.base || '', chars: [], modelId: mod, isNegative: false });
+      const baseNeg = NAI_TOK.countCombined({ base: st.combo.baseNeg || '', chars: [], modelId: mod, isNegative: true });
+      if (basePos.total > 0 || baseNeg.total > 0) {
+        NAI_TOK.renderSummaryBadge(el, basePos, baseNeg, { prefix: '베이스 ' });
+      } else {
+        el.textContent = '';
+      }
+      return;
+    }
+    let bestPos = null, bestNeg = null, overCnt = 0;
+    const byTitle = new Map();
+    items.forEach(it => {
+      const pos = NAI_TOK.countCombined({ base: it.basePrompt || '', chars: [it.characterPrompt || ''], modelId: mod, isNegative: false });
+      const neg = NAI_TOK.countCombined({ base: it.baseNegativePrompt || '', chars: [it.negativePrompt || ''], modelId: mod, isNegative: true });
+      if (!bestPos || pos.total > bestPos.total) bestPos = pos;
+      if (!bestNeg || neg.total > bestNeg.total) bestNeg = neg;
+      const isOver = pos.status === 'over' || neg.status === 'over';
+      if (isOver) overCnt++;
+      byTitle.set(it.title, { pos, neg, isOver });
+    });
+    if (overCnt > 0) {
+      el.className = 'nai-tok-sum over';
+      el.textContent = `⚠ 토큰 초과 ${overCnt}개 · 최대 ${bestPos.total.toLocaleString()}/${limInfo.limit.toLocaleString()} tok`;
+      el.dataset.tip = `[${limInfo.label} 한도 ${limInfo.limit.toLocaleString()}] 조합 중 ${overCnt}개가 토큰 한도를 넘었습니다 (최대 긍정 ${bestPos.total} · 최대 부정 ${bestNeg.total} tok)`;
+    } else if (bestPos && bestNeg) {
+      NAI_TOK.renderSummaryBadge(el, bestPos, bestNeg, { prefix: '최대 ' });
+    }
+    $$('#outComboCards .out-ccard').forEach(card => {
+      const fileEl = card.querySelector('.out-ccard-file');
+      const ttl = fileEl ? fileEl.textContent : '';
+      const info = byTitle.get(ttl);
+      card.classList.toggle('tok-over', !!(info && info.isOver));
+      if (info) {
+        card.dataset.tip = `${ttl} — 긍정 ${info.pos.total} · 부정 ${info.neg.total} / ${limInfo.limit} tok${info.isOver ? ' (⚠ 한도 초과)' : ''}`;
+      }
+    });
+  }
+
   function renderCombo(renderInsp = true) {
     if (!st || !st.combo || !$('#outComboPickers')) return;
     const c = st.combo;
@@ -2413,6 +2483,8 @@ window.OUTPUT = (() => {
     }
 
     if (renderInsp) renderComboInspector();
+    updateComboTokens();
+    if (window.NAI_TOK) NAI_TOK.refreshAllVisibleBadges($('#tab-output [data-out-pane="combo"]') || document);
   }
 
   function renderComboInspector() {
@@ -2984,6 +3056,17 @@ window.OUTPUT = (() => {
           scheduleSave();
         }
       };
+    }
+
+    if ($('#outComboInsp')) {
+      let _cmTokRaf = 0;
+      $('#outComboInsp').addEventListener('input', () => {
+        if (_cmTokRaf) return;
+        _cmTokRaf = requestAnimationFrame(() => {
+          _cmTokRaf = 0;
+          updateComboTokens();
+        });
+      });
     }
 
     if ($('#outComboCards')) {
@@ -3811,6 +3894,21 @@ window.OUTPUT = (() => {
     return true;
   }
 
+  function evalQueueItemTokens(it) {
+    if (!window.NAI_TOK || !it) return null;
+    const qOpts = (st && st.queue && st.queue.options) || {};
+    const useG = !!qOpts.useGlobalBase;
+    const bp = (useG && (qOpts.globalBase || '').trim()) ? qOpts.globalBase : (it.basePrompt || '');
+    const bn = (useG && (qOpts.globalBaseNegative || '').trim()) ? qOpts.globalBaseNegative : (it.baseNegativePrompt || '');
+    const mod = it.model || qOpts.defaultModel || (st && st.auto && st.auto.model) || 'nai-diffusion-5-full';
+    const pos = NAI_TOK.countCombined({ base: bp, chars: [it.characterPrompt || ''], modelId: mod, isNegative: false });
+    const neg = NAI_TOK.countCombined({ base: bn, chars: [it.negativePrompt || ''], modelId: mod, isNegative: true });
+    const worst = (pos.status === 'over' || neg.status === 'over')
+      ? 'over'
+      : ((pos.status === 'warn' || neg.status === 'warn') ? 'warn' : 'ok');
+    return { pos, neg, worst };
+  }
+
   function renderQueueList() {
     const q = ensureQueuesState();
     if (!q) return;
@@ -3837,6 +3935,15 @@ window.OUTPUT = (() => {
       $('#btnOutQDelSel').disabled = !!runner.running;
     }
 
+    const tokInfos = items.map(it => evalQueueItemTokens(it));
+    let qMaxPos = 0, qMaxNeg = 0, qOverCnt = 0;
+    tokInfos.forEach(tk => {
+      if (!tk) return;
+      if (tk.pos.total > qMaxPos) qMaxPos = tk.pos.total;
+      if (tk.neg.total > qMaxNeg) qMaxNeg = tk.neg.total;
+      if (tk.worst === 'over') qOverCnt++;
+    });
+
     if ($('#outQFootInfo')) {
       const remQ = Math.max(0, totalTarget - totalDone);
       let etaPart = '';
@@ -3848,7 +3955,10 @@ window.OUTPUT = (() => {
         const estAll = estimatePreRunEta(totalTarget, (st.queue && st.queue.options && st.queue.options.defaultModel) || '');
         etaPart = ` · 전체 완료 (1회 약 ${estAll.etaTxt})`;
       }
-      $('#outQFootInfo').textContent = `${items.length}개 항목 · 완료 ${totalDone}/${totalTarget}장${etaPart}`;
+      const tokPart = items.length && window.NAI_TOK
+        ? (qOverCnt > 0 ? ` · ⚠ 토큰초과 ${qOverCnt}개` : ` · 최대 ${qMaxPos}/${qMaxNeg} tok`)
+        : '';
+      $('#outQFootInfo').textContent = `${items.length}개 항목 · 완료 ${totalDone}/${totalTarget}장${tokPart}${etaPart}`;
     }
 
     const list = $('#outQList');
@@ -3864,6 +3974,10 @@ window.OUTPUT = (() => {
       const dn = Math.min(tgt, parseInt(prog[pkeys[i]], 10) || 0);
       const isDone = dn >= tgt;
       const isChk = checkedQueueIds.has(it.id);
+      const tk = tokInfos[i];
+      const tokBadge = tk
+        ? `<span class="out-q-tok ${tk.worst}" data-tip="[${tk.pos.modelLabel} 한도 ${tk.pos.limit}] 긍정 ${tk.pos.total} · 부정 ${tk.neg.total} tok${tk.worst === 'over' ? ' (⚠ 한도 초과)' : ''}">${tk.worst === 'over' ? '⚠ ' : ''}${tk.pos.total}/${tk.neg.total}t</span>`
+        : '';
       const metaParts = [];
       if (it.model) metaParts.push(it.model);
       if (it.steps) metaParts.push(`${it.steps}스텝`);
@@ -3877,6 +3991,7 @@ window.OUTPUT = (() => {
           <div class="out-q-row-top">
             <input type="checkbox" class="out-q-chk" ${isChk ? 'checked' : ''} title="다중 선택 (Shift+클릭 범위 선택)">
             <span class="out-q-title">${esc(it.title || `항목 ${i + 1}`)}</span>
+            ${tokBadge}
             <span class="out-q-prog ${isDone ? 'done' : ''}">${isDone ? `✓ ${tgt}장` : `${dn}/${tgt}장`}</span>
           </div>
           <div class="out-q-sub">${esc(sub)}</div>
@@ -3946,8 +4061,11 @@ window.OUTPUT = (() => {
     box.innerHTML = `
       <div class="out-card">
         <div class="out-card-h">
-          <span>항목 상세 편집</span>
-          <div class="row" style="gap:4px;">
+          <div class="row" style="gap:8px;flex-wrap:wrap;min-width:0;">
+            <span>항목 상세 편집</span>
+            <span class="nai-tok-sum ok" id="qdTokSum"></span>
+          </div>
+          <div class="row" style="gap:4px;flex-shrink:0;">
             <button type="button" class="btn btn-sm" id="btnQdUp">▲</button>
             <button type="button" class="btn btn-sm" id="btnQdDown">▼</button>
             <button type="button" class="btn btn-sm" id="btnQdDup">복제</button>
@@ -4065,19 +4183,33 @@ window.OUTPUT = (() => {
       };
     }
 
+    const syncQdTokens = () => {
+      if (!window.NAI_TOK) return;
+      NAI_TOK.refreshAllVisibleBadges(box);
+      const tk = evalQueueItemTokens(it);
+      if (tk && $('#qdTokSum')) NAI_TOK.renderSummaryBadge($('#qdTokSum'), tk.pos, tk.neg);
+      const actTokEl = $(`#outQList .out-q-row[data-qid="${CSS.escape(it.id)}"] .out-q-tok`);
+      if (tk && actTokEl) {
+        actTokEl.className = 'out-q-tok ' + tk.worst;
+        actTokEl.textContent = `${tk.worst === 'over' ? '⚠ ' : ''}${tk.pos.total}/${tk.neg.total}t`;
+        actTokEl.dataset.tip = `[${tk.pos.modelLabel} 한도 ${tk.pos.limit}] 긍정 ${tk.pos.total} · 부정 ${tk.neg.total} tok${tk.worst === 'over' ? ' (⚠ 한도 초과)' : ''}`;
+      }
+    };
+
     $('#qdTitle').oninput = e => { it.title = e.target.value; renderQueueList(); scheduleSave(); };
     $('#qdFolder').oninput = e => { it.folderName = e.target.value; scheduleSave(); };
     $('#qdCount').oninput = e => { it.count = Math.max(1, parseInt(e.target.value, 10) || 1); renderQueueDeck(); renderQueueList(); scheduleSave(); };
-    $('#qdModel').onchange = e => { it.model = e.target.value; renderQueueList(); scheduleSave(); };
+    $('#qdModel').onchange = e => { it.model = e.target.value; renderQueueList(); syncQdTokens(); scheduleSave(); };
     $('#qdEffort').onchange = e => { it.effort = e.target.value; scheduleSave(); };
     $('#qdRes').onchange = e => { it.resolution = e.target.value; renderQueueList(); scheduleSave(); };
     $('#qdSeed').oninput = e => { it.seed = e.target.value.trim() || null; scheduleSave(); };
     $('#qdSteps').oninput = e => { it.steps = e.target.value ? parseInt(e.target.value, 10) : null; renderQueueList(); scheduleSave(); };
     $('#qdGuidance').oninput = e => { it.guidance = e.target.value !== '' ? parseFloat(e.target.value) : null; renderQueueList(); scheduleSave(); };
-    $('#qdBase').oninput = e => { it.basePrompt = e.target.value; scheduleSave(); };
-    $('#qdBaseNeg').oninput = e => { it.baseNegativePrompt = e.target.value; scheduleSave(); };
-    $('#qdChar').oninput = e => { it.characterPrompt = e.target.value; syncQueueItemChars(it); renderQueueList(); scheduleSave(); };
-    $('#qdCharNeg').oninput = e => { it.negativePrompt = e.target.value; syncQueueItemChars(it); scheduleSave(); };
+    $('#qdBase').oninput = e => { it.basePrompt = e.target.value; syncQdTokens(); scheduleSave(); };
+    $('#qdBaseNeg').oninput = e => { it.baseNegativePrompt = e.target.value; syncQdTokens(); scheduleSave(); };
+    $('#qdChar').oninput = e => { it.characterPrompt = e.target.value; syncQueueItemChars(it); renderQueueList(); syncQdTokens(); scheduleSave(); };
+    $('#qdCharNeg').oninput = e => { it.negativePrompt = e.target.value; syncQueueItemChars(it); syncQdTokens(); scheduleSave(); };
+    syncQdTokens();
 
     const idx = items.indexOf(it);
     $('#btnQdUp').onclick = () => {
@@ -4240,12 +4372,13 @@ window.OUTPUT = (() => {
       $('#outQUseGlobal').onchange = e => {
         opts().useGlobalBase = e.target.checked;
         $('#outQGlobalPrompts').classList.toggle('hidden', !e.target.checked);
+        renderQueueList();
         renderQueueDetail();
         scheduleSave();
       };
     }
-    if ($('#outQGlobalBase')) $('#outQGlobalBase').oninput = e => { opts().globalBase = e.target.value; scheduleSave(); };
-    if ($('#outQGlobalNeg')) $('#outQGlobalNeg').oninput = e => { opts().globalBaseNegative = e.target.value; scheduleSave(); };
+    if ($('#outQGlobalBase')) $('#outQGlobalBase').oninput = e => { opts().globalBase = e.target.value; renderQueueList(); renderQueueDetail(); scheduleSave(); };
+    if ($('#outQGlobalNeg')) $('#outQGlobalNeg').oninput = e => { opts().globalBaseNegative = e.target.value; renderQueueList(); renderQueueDetail(); scheduleSave(); };
     if ($('#outQRunOrder')) {
       $('#outQRunOrder').onchange = e => {
         opts().runOrder = e.target.value;
@@ -4283,7 +4416,7 @@ window.OUTPUT = (() => {
       };
     }
     if ($('#outQLoop')) $('#outQLoop').onchange = e => { opts().loop = e.target.checked; renderQueueDeck(); renderQueueList(); scheduleSave(); };
-    if ($('#outQDefModel')) $('#outQDefModel').onchange = e => { opts().defaultModel = e.target.value; renderKeysUI(); scheduleSave(); };
+    if ($('#outQDefModel')) $('#outQDefModel').onchange = e => { opts().defaultModel = e.target.value; renderKeysUI(); renderQueueList(); renderQueueDetail(); scheduleSave(); };
     if ($('#outQDefRes')) $('#outQDefRes').onchange = e => { opts().defaultResolution = e.target.value; renderKeysUI(); scheduleSave(); };
     if ($('#outQDefSteps')) $('#outQDefSteps').oninput = e => { opts().defaultSteps = parseInt(e.target.value, 10) || 28; renderKeysUI(); scheduleSave(); };
     if ($('#outQDefGuidance')) $('#outQDefGuidance').oninput = e => { opts().defaultGuidance = parseFloat(e.target.value) || 5.0; scheduleSave(); };
@@ -5156,8 +5289,11 @@ window.OUTPUT = (() => {
     detBox.innerHTML = `
       <div class="out-card">
         <div class="out-card-h">
-          <span>프롬프트 메모 편집 (입력 즉시 자동 저장)</span>
-          <div class="row" style="gap:5px;">
+          <div class="row" style="gap:8px;flex-wrap:wrap;min-width:0;">
+            <span>프롬프트 메모 편집 (입력 즉시 자동 저장)</span>
+            <span class="nai-tok-sum ok" id="mmTokSum"></span>
+          </div>
+          <div class="row" style="gap:5px;flex-shrink:0;">
             <button type="button" class="btn btn-sm" id="btnMmToAuto">바로 생성에 넣기</button>
             <button type="button" class="btn btn-sm" id="btnMmToCombo">조합 공통 베이스로</button>
             <button type="button" class="btn btn-primary btn-sm" id="btnMmToQueue">+ 대기열에 추가</button>
@@ -5196,11 +5332,21 @@ window.OUTPUT = (() => {
       if (subEl) subEl.textContent = Object.values(cur.values || {}).filter(Boolean).join(' · ').slice(0, 48) || '(비어 있음)';
     };
 
+    const syncMmTokens = () => {
+      if (!window.NAI_TOK || !$('#mmTokSum')) return;
+      NAI_TOK.refreshAllVisibleBadges(detBox);
+      const mod = (st && st.auto && st.auto.model) || 'nai-diffusion-5-full';
+      const pos = NAI_TOK.countCombined({ base: cur.values.basePrompt || '', chars: [cur.values.characterPrompt || ''], modelId: mod, isNegative: false });
+      const neg = NAI_TOK.countCombined({ base: cur.values.baseNegativePrompt || '', chars: [cur.values.characterNegativePrompt || ''], modelId: mod, isNegative: true });
+      NAI_TOK.renderSummaryBadge($('#mmTokSum'), pos, neg);
+    };
+
     $('#mmName').oninput = e => { cur.name = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); scheduleSave(); };
-    $('#mmBase').oninput = e => { cur.values.basePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); scheduleSave(); };
-    $('#mmBaseNeg').oninput = e => { cur.values.baseNegativePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); scheduleSave(); };
-    $('#mmChar').oninput = e => { cur.values.characterPrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); scheduleSave(); };
-    $('#mmCharNeg').oninput = e => { cur.values.characterNegativePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); scheduleSave(); };
+    $('#mmBase').oninput = e => { cur.values.basePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); syncMmTokens(); scheduleSave(); };
+    $('#mmBaseNeg').oninput = e => { cur.values.baseNegativePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); syncMmTokens(); scheduleSave(); };
+    $('#mmChar').oninput = e => { cur.values.characterPrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); syncMmTokens(); scheduleSave(); };
+    $('#mmCharNeg').oninput = e => { cur.values.characterNegativePrompt = e.target.value; cur.updatedAt = Date.now(); syncActiveMemoRow(); syncMmTokens(); scheduleSave(); };
+    syncMmTokens();
 
     $('#btnMmToAuto').onclick = () => {
       if (cur.values.basePrompt) st.auto.basePrompt = cur.values.basePrompt;

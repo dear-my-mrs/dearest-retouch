@@ -136,6 +136,19 @@ window.NAI = (() => {
     });
   }
 
+  function updateNaiTokens() {
+    if (!window.NAI_TOK) return;
+    NAI_TOK.refreshAllVisibleBadges($('#naiInspBody') || document);
+    const el = $('#naiTokSum');
+    if (!el) return;
+    const mod = ($('#naiModel') && $('#naiModel').value) || 'nai-diffusion-5-full';
+    const baseP = ($('#naiPrompt') && $('#naiPrompt').value) || '';
+    const baseU = ($('#naiUc') && $('#naiUc').value) || '';
+    const pos = NAI_TOK.countCombined({ base: baseP, chars: charPrompts, modelId: mod, isNegative: false });
+    const neg = NAI_TOK.countCombined({ base: baseU, chars: charPrompts, modelId: mod, isNegative: true });
+    NAI_TOK.renderSummaryBadge(el, pos, neg);
+  }
+
   function applyNaiPreset(name) {
     const p = naiPresets[name];
     if (!p) return;
@@ -150,6 +163,7 @@ window.NAI = (() => {
     if ($('#naiLockBase')) $('#naiLockBase').checked = true;
     saveBaseSoon();
     renderNaiPresets();
+    updateNaiTokens();
     toast(`'${name}' (${shortModelLabel(p.model)}) 프리셋을 적용했어요`, 'good');
   }
 
@@ -437,6 +451,7 @@ window.NAI = (() => {
         [sel, $('#rtNaiModel'), $('#liqNaiModel')].forEach(o => { if (o && o !== s) o.value = s.value; });
         saveBaseSoon();
         renderNaiPresets();
+        updateNaiTokens();
       };
     });
     naiPresets = Object.assign({}, naiInfo.presets || {});
@@ -458,11 +473,13 @@ window.NAI = (() => {
       if ($('#naiLockBase') && !$('#naiLockBase').checked) $('#naiLockBase').checked = true;
       saveBaseSoon();
       renderNaiPresets();
+      updateNaiTokens();
     });
     $('#naiUc').addEventListener('input', () => {
       if ($('#naiLockBase') && !$('#naiLockBase').checked) $('#naiLockBase').checked = true;
       saveBaseSoon();
       renderNaiPresets();
+      updateNaiTokens();
     });
     if ($('#btnNaiSavePreset')) $('#btnNaiSavePreset').onclick = saveNaiPreset;
     if (window.NAI_REFS && Array.isArray(base.references)) {
@@ -494,6 +511,7 @@ window.NAI = (() => {
       };
     }
     renderNaiPresets();
+    updateNaiTokens();
 
     $$('#fixModeSeg button').forEach(b => {
       b.onclick = () => setFixMode(b.dataset.m);
@@ -890,6 +908,7 @@ window.NAI = (() => {
     if (!box) return;
     if (!charPrompts.length) {
       box.innerHTML = '<div class="muted" style="font-size:11.5px;">원본 태그를 불러오거나 [+ 캐릭터 추가]로 V4/V4.5 캐릭터 프롬프트를 입력할 수 있습니다.</div>';
+      updateNaiTokens();
       return;
     }
     box.innerHTML = '';
@@ -898,14 +917,14 @@ window.NAI = (() => {
       card.className = 'nai-char-card';
       card.innerHTML = `
         <div class="row-between" style="margin-bottom:4px;">
-          <strong style="font-size:11.5px;">캐릭터 ${idx + 1}</strong>
+          <strong style="font-size:11.5px;display:inline-flex;align-items:center;gap:6px;">캐릭터 ${idx + 1}</strong>
           <button type="button" class="iconbtn" style="width:20px;height:20px;" title="삭제">
             <svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>
         </div>
         <textarea class="nc-p" rows="3" placeholder="캐릭터 ${idx + 1} 외모·표정·자세 태그"></textarea>
         <details class="mt-6" ${ch.uc ? 'open' : ''}>
-          <summary class="muted" style="cursor:pointer;font-size:11px;">캐릭터 ${idx + 1} UC</summary>
+          <summary class="muted" style="cursor:pointer;font-size:11px;display:flex;align-items:center;gap:6px;">캐릭터 ${idx + 1} UC</summary>
           <textarea class="nc-uc mt-6" rows="2" placeholder="이 캐릭터만 제외할 태그 (선택)"></textarea>
         </details>
       `;
@@ -913,8 +932,8 @@ window.NAI = (() => {
       const taU = card.querySelector('.nc-uc');
       taP.value = ch.prompt || '';
       taU.value = ch.uc || '';
-      taP.oninput = () => { ch.prompt = taP.value; };
-      taU.oninput = () => { ch.uc = taU.value; };
+      taP.oninput = () => { ch.prompt = taP.value; updateNaiTokens(); };
+      taU.oninput = () => { ch.uc = taU.value; updateNaiTokens(); };
       taP.onfocus = () => { lastFocusedTa = taP; };
       card.querySelector('button').onclick = () => {
         charPrompts.splice(idx, 1);
@@ -922,6 +941,7 @@ window.NAI = (() => {
       };
       box.appendChild(card);
     });
+    updateNaiTokens();
   }
 
   async function loadMetaForCurrent(notify) {

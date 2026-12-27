@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>보정 작업실</title>
-<link rel="stylesheet" href="styles.css?v=287">
+<link rel="stylesheet" href="styles.css?v=288">
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -204,8 +204,11 @@
 
                   <div class="out-card">
                     <div class="out-card-h">
-                      <span>프롬프트 · 다중 캐릭터</span>
-                      <div class="row" style="gap:5px;">
+                      <div class="row" style="gap:8px;flex-wrap:wrap;min-width:0;">
+                        <span>프롬프트 · 다중 캐릭터</span>
+                        <span class="nai-tok-sum ok" id="outAutoTokSum"></span>
+                      </div>
+                      <div class="row" style="gap:5px;flex-shrink:0;">
                         <button type="button" class="btn btn-sm" id="btnOutAutoToMemo">메모로 저장</button>
                         <button type="button" class="btn btn-sm" id="btnOutAutoToQueue">+ 대기열에 추가</button>
                       </div>
@@ -266,6 +269,7 @@
                         </div>
                         <div class="row" style="gap:6px;margin-left:auto;flex-wrap:wrap;">
                           <span class="out-tag-pill warn hidden" id="outComboDupWarn"></span>
+                          <span class="nai-tok-sum ok" id="outComboTokSum"></span>
                           <span class="muted" id="outComboSummary">0개</span>
                           <button type="button" class="btn btn-sm" id="btnOutComboExport">JSON 내보내기</button>
                           <button type="button" class="btn btn-sm" id="btnOutComboNewQueue" data-tip="기존 등록된 대기열은 그대로 두고 새 대기열 슬롯으로 추가 등록해요">+ 새 대기열로 등록</button>
@@ -1256,6 +1260,10 @@
                   <div class="sl-row" style="margin-bottom:5px;">
                     <div class="sl-head"><span>모델</span></div>
                     <select id="naiModel"></select>
+                  </div>
+                  <div class="row-between" style="margin:6px 0 4px;gap:6px;flex-wrap:wrap;">
+                    <span class="tiny" id="naiPromptLbl" style="display:inline-flex;align-items:center;gap:5px;">베이스 태그</span>
+                    <span class="nai-tok-sum ok" id="naiTokSum"></span>
                   </div>
                   <textarea id="naiPrompt" rows="3" placeholder="화풍 · 배경 · 장면 태그"></textarea>
                   <div class="tag-pills" id="naiQuickTags">
@@ -2634,16 +2642,17 @@
 <div class="grip-b" data-grip="b"></div>
 <div class="grip-br" data-grip="br"></div>
 
-<script src="js/core.js?v=287"></script>
-<script src="js/output.js?v=287"></script>
-<script src="js/cull.js?v=287"></script>
-<script src="js/deform.js?v=287"></script>
-<script src="js/liquify.js?v=287"></script>
-<script src="js/brush.js?v=287"></script>
-<script src="js/filter.js?v=287"></script>
-<script src="js/nai.js?v=287"></script>
-<script src="js/retouch.js?v=287"></script>
-<script src="js/crop.js?v=287"></script>
-<script src="js/review.js?v=287"></script>
+<script src="js/core.js?v=288"></script>
+<script src="js/t5_tokenizer.js?v=288"></script>
+<script src="js/output.js?v=288"></script>
+<script src="js/cull.js?v=288"></script>
+<script src="js/deform.js?v=288"></script>
+<script src="js/liquify.js?v=288"></script>
+<script src="js/brush.js?v=288"></script>
+<script src="js/filter.js?v=288"></script>
+<script src="js/nai.js?v=288"></script>
+<script src="js/retouch.js?v=288"></script>
+<script src="js/crop.js?v=288"></script>
+<script src="js/review.js?v=288"></script>
 </body>
 </html>
